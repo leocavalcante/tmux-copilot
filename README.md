@@ -1,0 +1,77 @@
+# tmux-copilot
+
+Run interactive GitHub Copilot CLI tasks in separate tmux windows and see which tmux sessions are doing Copilot work.
+
+- The **Copilot CLI project extension** adds tools to list, start, resume, and close sessions. Its hooks mark foreground Copilot activity on the pane running the CLI.
+- The **TPM-compatible tmux plugin** adds a second status row that lists tmux sessions and displays those activity markers. It doesn't start Copilot or enable the extension.
+
+## Prerequisites
+
+- A local tmux session, with `tmux` and `copilot` on `PATH`.
+- GitHub Copilot CLI with support for experimental project extensions. Run it inside tmux to use the session tools and record activity.
+- TPM is optional. You can load the tmux plugin directly from this checkout.
+
+## Enable the Copilot CLI extension
+
+From the root of this checkout, inside tmux, run:
+
+```sh
+copilot --experimental
+```
+
+When prompted, trust the folder and approve the `copilot-tmux` extension launch. Then ask Copilot to list sessions, start a task in a new tmux window, or resume a saved session by ID. These are tools Copilot calls, not commands you type at the shell:
+
+| Tool | What it does |
+| --- | --- |
+| `copilot_tmux_list_sessions` | Lists tmux sessions on the current server and up to 100 recent saved local Copilot sessions. |
+| `copilot_tmux_start_session` | Starts `copilot --experimental -i` in a new window of the current tmux session, using the current Copilot working directory or an absolute directory you specify. |
+| `copilot_tmux_resume_session` | Resumes a recent saved session in its recorded directory. Use the saved ID or a unique prefix of at least four characters. |
+| `copilot_tmux_close_session` | Sends `/exit` to a tracked session. It requires the exact ID and explicit confirmation, and refuses if the pane is marked busy. Only use it after confirming the child is done and isn't waiting for input. Saved history remains available to resume. |
+
+New and resumed windows open in the background without switching away from your current pane. Use tmux's window chooser (Prefix, then `w` by default) to switch to one and respond to any prompts.
+
+The start tool asks the new session to report progress, completion, blockers, and requests for input back to the parent. Those reports require Copilot CLI peer messaging to be enabled in both sessions (`/settings sessionManagementTools.enabled on`); the extension supplies the instructions, not the messaging transport. After reporting completion, a child waits idle for its parent to close it with `copilot_tmux_close_session`. Enable and approve the extension in each session where you want activity tracked; starting or resuming a session doesn't bypass trust or launch prompts.
+
+## Install the tmux plugin
+
+### From a local checkout
+
+Add this to `~/.tmux.conf`, replacing the example path with the absolute path to your checkout:
+
+```tmux
+run-shell '/absolute/path/to/tmux-copilot/tmux-copilot.tmux'
+```
+
+Reload the config from inside tmux with `tmux source-file ~/.tmux.conf`.
+
+### With TPM
+
+Add this before TPM's initialization line in `~/.tmux.conf`:
+
+```tmux
+set -g @plugin 'leocavalcante/tmux-copilot'
+```
+
+Reload the config and press Prefix, then uppercase `I`, to install it with TPM.
+
+The plugin sets `status 2`, replaces `status-format[1]` (the second row), appends a window activity indicator to tmux's existing window status formats, and sets the global status refresh interval to two seconds. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
+
+```tmux
+set -g @tmux-copilot-status-interval 5
+```
+
+## Read the status row
+
+- **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
+- **Yellow dot after a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
+- **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
+- **Bold teal name:** The tmux session you're viewing, whether or not it's busy.
+- **Red `?`:** The script couldn't list tmux sessions or couldn't list the panes for that session.
+
+The status row can run without the extension, but only sessions loading the extension write Copilot activity markers. The hooks set the marker when a prompt is submitted and clear it when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The row doesn't track terminal output, shell jobs, or every process in a window.
+
+## License
+
+Released under the [MIT License](LICENSE). Review the extension code and permission prompts before enabling it.
+
+Run the tests with `npm test` (requires Node.js, npm, and tmux).

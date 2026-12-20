@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+plugin_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+status_script=$plugin_dir/scripts/tmux-session-activity
+
+if [ ! -x "$status_script" ]; then
+	printf 'tmux-copilot: missing executable status script: %s\n' "$status_script" >&2
+	exit 1
+fi
+
+interval=$(tmux show-option -gqv @tmux-copilot-status-interval || :)
+interval=${interval:-2}
+case $interval in
+	*[!0-9]*|0)
+		printf 'tmux-copilot: @tmux-copilot-status-interval must be a positive integer\n' >&2
+		exit 1
+		;;
+esac
+
+shell_quote() {
+	printf "'"
+	printf '%s' "$1" | sed "s/'/'\\\\''/g"
+	printf "'"
+}
+
+quoted_script=$(shell_quote "$status_script")
+tmux set-option -g status 2
+tmux set-option -g status-interval "$interval"
+tmux set-option -g 'status-format[1]' "#[align=left] #($quoted_script '#{session_id}')"
+
+window_activity_format='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
+append_window_activity_format() {
+	option=$1
+	default_format=$2
+	current_format=$(tmux show-option -gqv "$option" || :)
+	current_format=${current_format:-$default_format}
+	case $current_format in
+		*@copilot_window_busy*) ;;
+		*) current_format=$current_format$window_activity_format ;;
+	esac
+	tmux set-option -g "$option" "$current_format"
+}
+
+append_window_activity_format window-status-format '#I:#W#F'
+append_window_activity_format window-status-current-format '#I:#W#F'
