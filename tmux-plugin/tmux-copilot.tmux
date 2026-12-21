@@ -25,13 +25,16 @@ shell_quote() {
 }
 
 quoted_script=$(shell_quote "$status_script")
+for hook in session-window-changed client-session-changed client-attached; do
+	tmux set-hook -g "$hook[19761]" "run-shell -b \"$quoted_script --ack-window #{window_id}\""
+done
 tmux set-option -g @tmux-copilot-animation-script "$plugin_dir/scripts/animate.tmux"
 tmux set-option -ogq @tmux-copilot-animation-frame 0
 tmux set-option -g @tmux-copilot-pulse '#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},0},●,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},1},◉,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},2},◎,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},3},○,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},4},◎,◉}}}}}'
 tmux set-option -g @tmux-copilot-working-color '#{?#{||:#{<=:#{e|m:#{@tmux-copilot-animation-frame},14},1},#{||:#{&&:#{>=:#{e|m:#{@tmux-copilot-animation-frame},14},6},#{<=:#{e|m:#{@tmux-copilot-animation-frame},14},8}},#{==:#{e|m:#{@tmux-copilot-animation-frame},14},13}}},brightmagenta,magenta}'
 activity_format() {
 	option=$1
-	printf '%s' "#{?$option,#{?#{==:#{${option}},waiting},#[fg=#dc322f]●,#[fg=#{?#{==:#{${option}},compacting},blue,#{E:@tmux-copilot-working-color}}]#{E:@tmux-copilot-pulse}}#[default] ,}"
+	printf '%s' "#{?$option,#{?#{==:#{${option}},waiting},#[fg=#dc322f]●,#{?#{==:#{${option}},ready},#[fg=blue]●,#[fg=#{?#{==:#{${option}},compacting},blue,#{E:@tmux-copilot-working-color}}]#{E:@tmux-copilot-pulse}}}#[default] ,}"
 }
 tmux set-option -g @tmux-copilot-session-activity "$(activity_format @copilot_session_busy)"
 tmux set-option -g @tmux-copilot-window-activity "$(activity_format @copilot_window_busy)"

@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
-const activityOptions = /^(@copilot_busy_[A-Za-z0-9_-]+)\s+(1|waiting|compacting)$/gm;
-const activityRank = { "1": 1, compacting: 2, waiting: 3 };
+const activityOptions = /^(@copilot_busy_[A-Za-z0-9_-]+)\s+(1|waiting|compacting|ready)$/gm;
+const activityRank = { ready: 1, "1": 2, compacting: 3, waiting: 4 };
 
 export function strongerActivity(current, candidate) {
 	return (activityRank[candidate] ?? 0) > (activityRank[current] ?? 0) ? candidate : current;
@@ -66,7 +66,14 @@ export function setCopilotActivity(sessionId, activity, env = process.env, execu
 		return false;
 	}
 	const option = busyOptionName(sessionId);
-	const value = activity === "waiting" || activity === "compacting" ? activity : "1";
+	const value = ["waiting", "compacting", "ready"].includes(activity) ? activity : "1";
+	if (activity === "ready") {
+		const windowId = execute("tmux", ["display-message", "-p", "-t", env.TMUX_PANE, "#{window_id}"]);
+		const visibleWindows = execute("tmux", ["list-clients", "-F", "#{window_id}"]).split("\n");
+		if (visibleWindows.includes(windowId)) {
+			activity = false;
+		}
+	}
 	const args = activity
 		? ["set-option", "-p", "-t", env.TMUX_PANE, option, value]
 		: ["set-option", "-p", "-u", "-t", env.TMUX_PANE, option];

@@ -72,7 +72,8 @@ function listPaneActivity(sessionId) {
 	]);
 	return panes.split("\n").filter(Boolean).some((paneId) => {
 		const options = runTmux(tmuxCommand, ["show-options", "-pq", "-t", paneId]);
-		return Boolean(readPaneActivity(options));
+		const activity = readPaneActivity(options);
+		return Boolean(activity && activity !== "ready");
 	});
 }
 
@@ -145,6 +146,26 @@ async function resetActivity(sessionId) {
 	await refreshActivity(sessionId);
 }
 
+async function finishTurn(sessionId) {
+	if (!turnActive) {
+		try {
+			// A reload loses in-memory turn state, but retains the pane's marker.
+			if (!process.env.TMUX || !/^%\d+$/.test(process.env.TMUX_PANE ?? "")
+				|| !paneIsBusy(process.env.TMUX_PANE, sessionId)) {
+				return;
+			}
+		} catch (error) {
+			await reportTmuxWarning(`could not recover the turn activity: ${error.message}`);
+			return;
+		}
+	}
+	pendingRequests.clear();
+	stopAskpassPolling();
+	turnActive = false;
+	compacting = false;
+	await updateActivity(sessionId, "ready");
+}
+
 async function reportTmuxWarning(message) {
 	if (!warnedAboutTmux && session) {
 		warnedAboutTmux = true;
@@ -189,7 +210,7 @@ session = await joinSession({
 				return undefined;
 			}),
 			onAgentStop: foregroundOnly(async (input) => {
-				await resetActivity(input.sessionId);
+				await finishTurn(input.sessionId);
 				return undefined;
 			}),
 			onSessionEnd: foregroundOnly(async (input) => {
@@ -408,5 +429,5 @@ session.on("session.shutdown", async () => {
 });
 
 session.on("session.idle", async () => {
-	await resetActivity(session.sessionId);
+	await finishTurn(session.sessionId);
 });

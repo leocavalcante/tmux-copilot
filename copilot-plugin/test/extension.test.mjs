@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 
-test("subagent lifecycle hooks do not clear the foreground dot after compaction", async (t) => {
+test("foreground activity survives subagent events and completes across extension reloads", async (t) => {
 	const directory = mkdtempSync(join(tmpdir(), "tmux-copilot-extension-"));
 	const socket = join(directory, "server.sock");
 	const tmux = (...args) => execFileSync("tmux", ["-S", socket, "-f", "/dev/null", ...args], {
@@ -70,6 +71,56 @@ test("subagent lifecycle hooks do not clear the foreground dot after compaction"
 	assert.equal(state(), "1|1|1");
 	assert.equal(tmux("show-options", "-pqv", "-t", pane, "@copilot_session_id"), "foreground");
 	await handlers.onAgentStop(root);
+	assert.equal(state(), "ready|ready|ready");
+	await listeners.get("session.idle")();
+	assert.equal(state(), "ready|ready|ready");
+	await handlers.onUserPromptSubmitted(root);
+	assert.equal(state(), "1|1|1");
+	await listeners.get("session.idle")();
+	assert.equal(state(), "ready|ready|ready");
+	await handlers.onSessionEnd(root);
 	assert.equal(state(), "||");
 	assert.equal(tmux("show-options", "-pqv", "-t", pane, "@copilot_busy_explore-agent"), "");
+
+	for (const activity of ["1", "compacting", "waiting"]) {
+		tmux("set-option", "-p", "-t", pane, "@copilot_busy_foreground", activity);
+		tmux("set-option", "-w", "-t", pane, "@copilot_window_busy", activity);
+		tmux("set-option", "-t", pane, "@copilot_session_busy", activity);
+		await import(`../extensions/copilot-tmux/extension.mjs?reload=${activity}`);
+		const reloaded = (await import(sdkUrl)).handlers;
+		await reloaded.onAgentStop(subagent);
+		assert.equal(state(), `${activity}|${activity}|${activity}`);
+		if (activity === "waiting") {
+			await listeners.get("session.idle")();
+		} else {
+			await reloaded.onAgentStop(root);
+		}
+		assert.equal(state(), "ready|ready|ready", `finishes ${activity} inherited from the previous extension`);
+		await listeners.get("session.idle")();
+		assert.equal(state(), "ready|ready|ready");
+		tmux("set-option", "-p", "-u", "-t", pane, "@copilot_busy_foreground");
+		tmux("set-option", "-w", "-u", "-t", pane, "@copilot_window_busy");
+		tmux("set-option", "-u", "-t", pane, "@copilot_session_busy");
+		await reloaded.onAgentStop(root);
+		await listeners.get("session.idle")();
+		assert.equal(state(), "||", "duplicate completion does not recreate an acknowledged notification");
+	}
+
+	const client = spawn("tmux", ["-S", socket, "-C", "attach-session"], {
+		stdio: ["pipe", "pipe", "pipe"],
+	});
+	client.stdout.resume();
+	client.stderr.resume();
+	t.after(() => client.stdin.end());
+	const deadline = Date.now() + 3000;
+	while (!tmux("list-clients", "-F", "#{pane_id}") && Date.now() < deadline) {
+		await setTimeout(25);
+	}
+	assert.equal(tmux("list-clients", "-F", "#{pane_id}"), pane);
+	tmux("set-option", "-p", "-t", pane, "@copilot_busy_foreground", "1");
+	tmux("set-option", "-w", "-t", pane, "@copilot_window_busy", "1");
+	tmux("set-option", "-t", pane, "@copilot_session_busy", "1");
+	await import("../extensions/copilot-tmux/extension.mjs?reload=visible");
+	await (await import(sdkUrl)).handlers.onAgentStop(root);
+	assert.equal(state(), "||", "completion after a reload clears progress in a visible window");
 });

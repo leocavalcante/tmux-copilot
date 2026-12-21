@@ -212,11 +212,94 @@ test("clicking session names switches sessions without changing window mouse bin
 		}, (_command, args) => tmux(args));
 		await click("●");
 		await waitFor(current, "alpha:first");
+		await click("beta space");
+		const readyEnv = {
+			TMUX: socket,
+			TMUX_PANE: tmux(["display-message", "-p", "-t", "alpha:", "#{pane_id}"]),
+		};
+		setCopilotActivity("mouse", "ready", readyEnv, (_command, args) => tmux(args));
+		refreshCopilotWindowActivity(readyEnv, (_command, args) => tmux(args));
+		await click("●");
+		await waitFor(current, "alpha:first");
+		await waitFor(() => tmux(["show-options", "-wqv", "-t", "alpha:", "@copilot_window_busy"]), "");
 	} finally {
 		for (const targetSocket of [terminalSocket, socket]) {
 			if (existsSync(targetSocket)) tmux(["kill-server"], targetSocket);
 			if (existsSync(targetSocket)) unlinkSync(targetSocket);
 		}
+		rmdirSync(directory);
+	}
+});
+
+test("ready notifications clear only in visited windows and retain other session notifications", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "tmux-copilot-ready-test-"));
+	const socket = join(directory, "server.sock");
+	const plugin = fileURLToPath(new URL("../../tmux-copilot.tmux", import.meta.url));
+	const statusScript = fileURLToPath(new URL("../scripts/tmux-session-activity", import.meta.url));
+	const tmux = (args) => execFileSync("tmux", ["-S", socket, "-f", "/dev/null", ...args], {
+		encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+	}).trim();
+	let client;
+	const waitFor = async (read, expected) => {
+		const deadline = Date.now() + 3000;
+		while (read() !== expected && Date.now() < deadline) await setTimeout(25);
+		assert.equal(read(), expected);
+	};
+	try {
+		const first = tmux(["new-session", "-d", "-s", "ready", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		const second = tmux(["new-window", "-d", "-t", "ready:", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		const elsewhere = tmux(["new-session", "-d", "-s", "elsewhere", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		tmux(["set-hook", "-g", "session-window-changed[0]", "set-option -g @user-hook preserved"]);
+		tmux(["run-shell", plugin]);
+		tmux(["run-shell", plugin]);
+		const execute = (_command, args) => tmux(args);
+		const mark = (pane, activity) => {
+			const env = { TMUX: socket, TMUX_PANE: pane };
+			setCopilotActivity("notification", activity, env, execute);
+			refreshCopilotWindowActivity(env, execute);
+		};
+		const state = (pane) => tmux(["display-message", "-p", "-t", pane,
+			"#{@copilot_busy_notification}|#{@copilot_window_busy}|#{@copilot_session_busy}"]);
+		mark(first, "ready");
+		mark(second, "ready");
+		assert.equal(state(first), "ready|ready|ready");
+		assert.equal(state(second), "ready|ready|ready");
+		tmux(["select-window", "-t", second]);
+		await setTimeout(100);
+		assert.equal(state(second), "ready|ready|ready", "selecting in a detached session is not a visit");
+		client = spawn("tmux", ["-S", socket, "-C", "attach-session", "-t", "elsewhere"], {
+			stdio: ["pipe", "pipe", "pipe"],
+		});
+		client.stdout.resume();
+		client.stderr.resume();
+		await waitFor(() => tmux(["list-clients", "-F", "#{session_name}"]), "elsewhere");
+		mark(elsewhere, "ready");
+		assert.equal(state(elsewhere), "||", "completion in a visible window is already read");
+		const render = () => tmux(["display-message", "-p", "-t", first, "#{E:@tmux-copilot-window-activity}"]);
+		tmux(["set-option", "-g", "@tmux-copilot-animation-frame", "3"]);
+		assert.equal(render(), "#[fg=blue]●#[default]");
+		mark(second, true);
+		assert.equal(state(second), "1|1|1", "working takes priority over another ready window");
+		mark(second, "ready");
+		tmux(["switch-client", "-t", "ready"]);
+		await waitFor(() => state(second), "||ready");
+		assert.equal(state(first), "ready|ready|ready");
+		tmux(["previous-window", "-t", "ready"]);
+		await waitFor(() => state(first), "||");
+		assert.equal(state(second), "||");
+		assert.equal(tmux(["show-options", "-gqv", "@user-hook"]), "preserved");
+		tmux(["switch-client", "-t", "elsewhere"]);
+		mark(first, "ready");
+		mark(second, "ready");
+		tmux(["kill-window", "-t", second]);
+		tmux(["run-shell", statusScript]);
+		assert.equal(state(first), "ready|ready|ready");
+		tmux(["switch-client", "-t", "ready"]);
+		await waitFor(() => state(first), "||");
+	} finally {
+		client?.stdin.end();
+		if (existsSync(socket)) tmux(["kill-server"]);
+		if (existsSync(socket)) unlinkSync(socket);
 		rmdirSync(directory);
 	}
 });
@@ -232,7 +315,12 @@ test("activity pulses with an attached client and pauses while waiting or idle",
 	let client;
 
 	try {
-		tmux(["new-session", "-d", "-s", "animation-test", "sleep 30"]);
+		const pane = tmux(["new-session", "-d", "-s", "animation-test", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		const mark = (target, activity) => {
+			const env = { TMUX: socket, TMUX_PANE: target };
+			setCopilotActivity("animation", activity, env, (_command, args) => tmux(args));
+			refreshCopilotWindowActivity(env, (_command, args) => tmux(args));
+		};
 		tmux(["run-shell", plugin]);
 		client = spawn("tmux", ["-S", socket, "-C", "attach-session", "-t", "animation-test"], {
 			stdio: ["pipe", "pipe", "pipe"],
@@ -240,7 +328,7 @@ test("activity pulses with an attached client and pauses while waiting or idle",
 		client.stdout.resume();
 		client.stderr.resume();
 		const frame = () => tmux(["show-options", "-gqv", "@tmux-copilot-animation-frame"]);
-		tmux(["set-option", "-t", "animation-test", "@copilot_session_busy", "1"]);
+		mark(pane, true);
 		const initial = frame();
 		const deadline = Date.now() + 2500;
 		while (frame() === initial && Date.now() < deadline) {
@@ -249,24 +337,27 @@ test("activity pulses with an attached client and pauses while waiting or idle",
 		assert.notEqual(frame(), initial);
 		tmux(["run-shell", plugin]);
 		assert.equal(tmux(["show-options", "-gqv", "@tmux-copilot-animation-running"]), "1");
-		tmux(["set-option", "-t", "animation-test", "@copilot_session_busy", "waiting"]);
+		mark(pane, "waiting");
 		await setTimeout(200);
 		const waitingFrame = frame();
 		await setTimeout(250);
 		assert.equal(frame(), waitingFrame);
-		tmux(["set-option", "-t", "animation-test", "@copilot_session_busy", "compacting"]);
+		mark(pane, "compacting");
 		const resumeDeadline = Date.now() + 2500;
 		while (frame() === waitingFrame && Date.now() < resumeDeadline) {
 			await setTimeout(50);
 		}
 		assert.notEqual(frame(), waitingFrame);
-		tmux(["set-option", "-u", "-t", "animation-test", "@copilot_session_busy"]);
+		mark(pane, false);
 		await setTimeout(200);
 		const idleFrame = frame();
 		await setTimeout(250);
 		assert.equal(frame(), idleFrame);
-		tmux(["new-session", "-d", "-s", "detached-work", "sleep 30"]);
-		tmux(["set-option", "-t", "detached-work", "@copilot_session_busy", "1"]);
+		const detachedPane = tmux(["new-session", "-d", "-s", "detached-work", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		mark(detachedPane, "ready");
+		await setTimeout(1100);
+		assert.equal(frame(), idleFrame, "ready notifications do not animate");
+		mark(detachedPane, true);
 		const detachedDeadline = Date.now() + 2500;
 		while (frame() === idleFrame && Date.now() < detachedDeadline) {
 			await setTimeout(50);

@@ -142,7 +142,7 @@ test("startup clears stale markers on only the current pane", () => {
 	const execute = (_command, args) => {
 		calls.push(args);
 		if (args[0] === "show-options") {
-			return "@copilot_busy_old-session 1\n@copilot_busy_old-question waiting\n@unrelated value\n";
+			return "@copilot_busy_old-session 1\n@copilot_busy_old-question waiting\n@copilot_busy_old-result ready\n@unrelated value\n";
 		}
 		return "";
 	};
@@ -153,5 +153,6 @@ test("startup clears stale markers on only the current pane", () => {
 	assert.deepEqual(calls.slice(1), [
 		["set-option", "-p", "-u", "-t", "%7", "@copilot_busy_old-session"],
 		["set-option", "-p", "-u", "-t", "%7", "@copilot_busy_old-question"],
+		["set-option", "-p", "-u", "-t", "%7", "@copilot_busy_old-result"],
 	]);
 });

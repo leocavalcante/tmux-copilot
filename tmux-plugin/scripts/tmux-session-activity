@@ -1,29 +1,68 @@
 #!/bin/sh
 # Publishes each session's strongest Copilot activity as @copilot_session_busy.
 # The status line renders the session list natively, so this job prints nothing.
-sessions=$(tmux list-sessions -F '#{session_id}	#{@copilot_session_busy}') || exit 1
+ack_window=
+if [ "${1-}" = "--ack-window" ]; then
+	case ${2-} in
+		@*[!0-9]*|@|'') exit 1 ;;
+		@*) ack_window=$2 ;;
+		*) exit 1 ;;
+	esac
+	if ! tmux list-clients -F '#{window_id}' | grep -Fxq "$ack_window"; then
+		exit 0
+	fi
+fi
 
+publish() {
+	scope=$1 target=$2 option=$3 value=$4 current=$5
+	[ "$value" = "$current" ] && return
+	if [ -n "$value" ]; then
+		tmux set-option $scope -t "$target" "$option" "$value"
+	else
+		tmux set-option $scope -u -t "$target" "$option"
+	fi
+}
+
+windows=$(tmux list-windows -a -F '#{window_id}	#{@copilot_window_busy}') || exit 1
+while IFS='	' read -r window_id current; do
+	[ -n "$window_id" ] || continue
+	values=
+	panes=$(tmux list-panes -t "$window_id" -F '#{pane_id}') || continue
+	for pane in $panes; do
+		options=$(tmux show-options -pq -t "$pane")
+		if [ "$window_id" = "$ack_window" ]; then
+			for option in $(printf '%s\n' "$options" | sed -nE 's/^(@copilot_busy_[A-Za-z0-9_-]+) ready$/\1/p'); do
+				tmux set-option -p -u -t "$pane" "$option"
+			done
+			options=$(tmux show-options -pq -t "$pane")
+		fi
+		values="$values
+$(printf '%s\n' "$options" | sed -nE 's/^@copilot_busy_[A-Za-z0-9_-]+ (waiting|compacting|1|ready)$/\1/p')"
+	done
+	state=
+	for candidate in waiting compacting 1 ready; do
+		if printf '%s\n' "$values" | grep -Fxq "$candidate"; then
+			state=$candidate
+			break
+		fi
+	done
+	publish -w "$window_id" @copilot_window_busy "$state" "$current"
+done <<LIST
+$windows
+LIST
+
+sessions=$(tmux list-sessions -F '#{session_id}	#{@copilot_session_busy}') || exit 1
 while IFS='	' read -r session_id current; do
 	[ -n "$session_id" ] || continue
 	state=
-	panes=$(tmux list-panes -s -t "$session_id" -F '#{pane_id}') || continue
-	for pane in $panes; do
-		options=$(tmux show-options -pq -t "$pane")
-		if printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ waiting$'; then
-			state=waiting
+	values=$(tmux list-windows -t "$session_id" -F '#{@copilot_window_busy}') || continue
+	for candidate in waiting compacting 1 ready; do
+		if printf '%s\n' "$values" | grep -Fxq "$candidate"; then
+			state=$candidate
 			break
-		elif printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ compacting$'; then
-			state=compacting
-		elif [ -z "$state" ] && printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ 1$'; then
-			state=1
 		fi
 	done
-	[ "$state" = "$current" ] && continue
-	if [ -n "$state" ]; then
-		tmux set-option -t "$session_id" @copilot_session_busy "$state"
-	else
-		tmux set-option -u -t "$session_id" @copilot_session_busy
-	fi
+	publish '' "$session_id" @copilot_session_busy "$state" "$current"
 done <<LIST
 $sessions
 LIST
