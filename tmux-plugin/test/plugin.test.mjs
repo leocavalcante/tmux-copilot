@@ -62,7 +62,8 @@ test("tmux plugin installs its status row without touching the live server", () 
 			const row = statusRow(0);
 			const start = row.indexOf("#{S/n:");
 			const end = row.indexOf("#[pop-default]", start);
-			return tmux(["display-message", "-p", "-t", paneId, row.slice(start, end)]).trim();
+			return tmux(["display-message", "-p", "-t", paneId, row.slice(start, end)])
+				.replace(/#\[(?:range=session\|\$\d+|norange)\]/g, "").trim();
 		};
 		const renderedRow = tmux(["display-message", "-p", "-t", paneId, "#{E:status-format[0]}"]);
 		assert.ok(renderedRow.indexOf("plugin-test") < renderedRow.indexOf("shell"));
@@ -139,6 +140,74 @@ test("tmux plugin installs its status row without touching the live server", () 
 		}
 		if (existsSync(socket)) {
 			unlinkSync(socket);
+		}
+		rmdirSync(directory);
+	}
+});
+
+test("clicking session names switches sessions without changing window mouse bindings", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "tmux-copilot-mouse-test-"));
+	const socket = join(directory, "server.sock");
+	const terminalSocket = join(directory, "terminal.sock");
+	const plugin = fileURLToPath(new URL("../../tmux-copilot.tmux", import.meta.url));
+	const tmux = (args, targetSocket = socket) => execFileSync("tmux", ["-S", targetSocket, "-f", "/dev/null", ...args], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+	}).trimEnd();
+	const waitFor = async (read, expected) => {
+		const deadline = Date.now() + 3000;
+		while (read() !== expected && Date.now() < deadline) {
+			await setTimeout(25);
+		}
+		assert.equal(read(), expected, tmux(["capture-pane", "-p", "-t", "terminal:"], terminalSocket));
+	};
+
+	try {
+		tmux(["new-session", "-d", "-s", "alpha", "-n", "first", "sleep 30"]);
+		tmux(["new-session", "-d", "-s", "beta space", "-n", "first", "sleep 30"]);
+		tmux(["new-window", "-d", "-t", "beta space:", "-n", "second", "sleep 30"]);
+		tmux(["set-option", "-g", "mouse", "on"]);
+		tmux(["set-option", "-g", "status-left", ""]);
+		tmux(["set-option", "-g", "status-right", ""]);
+		const binding = tmux(["list-keys", "-T", "root", "MouseDown1Status"]);
+		tmux(["run-shell", plugin]);
+		tmux(["run-shell", plugin]);
+		assert.equal(tmux(["list-keys", "-T", "root", "MouseDown1Status"]), binding);
+		tmux(["new-session", "-d", "-s", "terminal", "-x", "160", "-y", "30",
+			"env", "-u", "TMUX", "TERM=xterm-256color", "tmux", "-S", socket, "attach-session", "-t", "alpha"], terminalSocket);
+		const current = () => tmux(["list-clients", "-F", "#{session_name}:#{window_name}"]);
+		await waitFor(current, "alpha:first");
+		const click = async (text) => {
+			await setTimeout(600);
+			let column = -1;
+			const deadline = Date.now() + 3000;
+			while (column < 0 && Date.now() < deadline) {
+				const status = tmux(["capture-pane", "-p", "-t", "terminal:"], terminalSocket).split("\n").findLast((line) => line.includes("alpha") && line.includes("beta space"));
+				column = status?.indexOf(text) ?? -1;
+				if (column < 0) await setTimeout(25);
+			}
+			assert.ok(column >= 0, `status bar contains ${text}`);
+			const height = Number(tmux(["list-clients", "-F", "#{client_height}"]));
+			tmux(["send-keys", "-t", "terminal:", "-l", `\x1b[<0;${column + 1};${height}M\x1b[<0;${column + 1};${height}m`], terminalSocket);
+		};
+		await click("beta space");
+		await waitFor(current, "beta space:first");
+		await click("second");
+		await waitFor(current, "beta space:second");
+		await click("alpha");
+		await waitFor(current, "alpha:first");
+		await click("beta space");
+		await waitFor(current, "beta space:second");
+		setCopilotActivity("mouse", "waiting", {
+			TMUX: socket,
+			TMUX_PANE: tmux(["display-message", "-p", "-t", "alpha:", "#{pane_id}"]),
+		}, (_command, args) => tmux(args));
+		await click("●");
+		await waitFor(current, "alpha:first");
+	} finally {
+		for (const targetSocket of [terminalSocket, socket]) {
+			if (existsSync(targetSocket)) tmux(["kill-server"], targetSocket);
+			if (existsSync(targetSocket)) unlinkSync(targetSocket);
 		}
 		rmdirSync(directory);
 	}

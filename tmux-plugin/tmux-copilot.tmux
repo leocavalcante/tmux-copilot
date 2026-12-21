@@ -37,7 +37,8 @@ tmux set-option -g @tmux-copilot-session-activity "$(activity_format @copilot_se
 tmux set-option -g @tmux-copilot-window-activity "$(activity_format @copilot_window_busy)"
 session_dot='#{E:@tmux-copilot-session-activity}'
 session_separator='#{?loop_last_flag,,  }'
-session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#83a598]#[bold]#{session_name}#[default]$session_separator}"
+session_range='#[range=session|#{session_id}]'
+session_list="#{S/n:$session_range$session_dot#{session_name}#[norange]$session_separator,$session_range$session_dot#[fg=#83a598]#[bold]#{session_name}#[default]#[norange]$session_separator}"
 first_status_format=$(tmux show-option -gqv 'status-format[0]')
 case $first_status_format in
 	*'#{@tmux-copilot-single-row}'*) base_status_format=$(tmux show-option -gqv @tmux-copilot-base-status-format) ;;
@@ -54,7 +55,7 @@ case $base_status_format in
 		exit 1
 		;;
 esac
-session_content=" #($quoted_script)$session_list "
+session_content="#[norange] #($quoted_script)$session_list "
 right_with_left="#[push-default]#[#{E:status-left-style}]$left_content#[pop-default] $right_content"
 before_left=${base_status_format%%"$left_content"*}
 after_left=${base_status_format#*"$left_content"}

@@ -62,6 +62,8 @@ The plugin uses one status row: sessions on the left, the centered window list, 
 set -g @tmux-copilot-status-interval 5
 ```
 
+With tmux mouse mode enabled (`set -g mouse on`), click a session name or its activity dot to switch to that session. Window clicks keep their native tmux behavior. The plugin does not change your mouse setting or bindings.
+
 - **Pulsing magenta dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
 - **Pulsing magenta dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
 - **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, a `sudo`/`ssh`/`git` password prompt, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
