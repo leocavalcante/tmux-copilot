@@ -27,7 +27,7 @@ shell_quote() {
 quoted_script=$(shell_quote "$status_script")
 session_dot='#{?@copilot_session_busy,#[fg=#{?#{==:#{@copilot_session_busy},waiting},#dc322f,#{?#{==:#{@copilot_session_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 session_separator='#{?loop_last_flag,,  }'
-session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#268bd2]#[bold]#{session_name}#[default]$session_separator}"
+session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#83a598]#[bold]#{session_name}#[default]$session_separator}"
 first_status_format=$(tmux show-option -gqv 'status-format[0]')
 case $first_status_format in
 	*'#{@tmux-copilot-single-row}'*) base_status_format=$(tmux show-option -gqv @tmux-copilot-base-status-format) ;;

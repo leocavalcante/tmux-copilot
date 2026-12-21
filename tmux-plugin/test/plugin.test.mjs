@@ -35,6 +35,7 @@ test("tmux plugin installs its status row without touching the live server", () 
 		const sessionRow = statusRow(0);
 		assert.ok(sessionRow.includes(statusScript));
 		assert.match(sessionRow, /^#\{@tmux-copilot-single-row\}/);
+		assert.match(sessionRow, /#\[fg=#83a598\]#\[bold\]#\{session_name\}/);
 		assert.match(sessionRow, /#\{W:/);
 		assert.ok(sessionRow.indexOf("status-left}") > sessionRow.indexOf("status-right-style"));
 		assert.equal(statusRow(1), windowRow);
