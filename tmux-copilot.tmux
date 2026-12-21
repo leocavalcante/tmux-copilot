@@ -25,22 +25,38 @@ shell_quote() {
 }
 
 quoted_script=$(shell_quote "$status_script")
-tmux set-option -g status 2
-tmux set-option -g status-interval "$interval"
-
 session_dot='#{?@copilot_session_busy,#[fg=#{?#{==:#{@copilot_session_busy},waiting},#dc322f,#{?#{==:#{@copilot_session_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 session_separator='#{?loop_last_flag,,  }'
 session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#268bd2]#[bold]#{session_name}#[default]$session_separator}"
-session_status_format="#[align=left] #($quoted_script)$session_list"
 first_status_format=$(tmux show-option -gqv 'status-format[0]')
 case $first_status_format in
-	"$session_status_format") ;;
-	*tmux-session-activity*) tmux set-option -g 'status-format[0]' "$session_status_format" ;;
+	*'#{@tmux-copilot-single-row}'*) base_status_format=$(tmux show-option -gqv @tmux-copilot-base-status-format) ;;
+	*tmux-session-activity*) base_status_format=$(tmux show-option -gqv 'status-format[1]') ;;
+	*) base_status_format=$first_status_format ;;
+esac
+
+left_content='#{T;=/#{status-left-length}:status-left}'
+right_content='#{T;=/#{status-right-length}:status-right}'
+case $base_status_format in
+	*"$left_content"*"$right_content"*) ;;
 	*)
-		tmux set-option -g 'status-format[1]' "$first_status_format"
-		tmux set-option -g 'status-format[0]' "$session_status_format"
+		printf 'tmux-copilot: unsupported status format; expected status-left and status-right sections\n' >&2
+		exit 1
 		;;
 esac
+session_content=" #($quoted_script)$session_list "
+right_with_left="#[push-default]#[#{E:status-left-style}]$left_content#[pop-default] $right_content"
+before_left=${base_status_format%%"$left_content"*}
+after_left=${base_status_format#*"$left_content"}
+before_right=${after_left%%"$right_content"*}
+after_right=${after_left#*"$right_content"}
+combined_format="#{@tmux-copilot-single-row}$before_left$session_content$before_right$right_with_left$after_right"
+
+tmux set-option -g @tmux-copilot-base-status-format "$base_status_format"
+tmux set-option -g status on
+tmux set-option -g status-interval "$interval"
+tmux set-option -g status-justify centre
+tmux set-option -g 'status-format[0]' "$combined_format"
 
 window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#dc322f,#{?#{==:#{@copilot_window_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 legacy_window_activity_prefixes='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}

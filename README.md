@@ -3,7 +3,7 @@
 Run interactive GitHub Copilot CLI tasks in separate tmux windows and see which tmux sessions are doing Copilot work.
 
 - The **Copilot CLI project extension** adds tools to list, start, resume, and close sessions. Its hooks mark foreground Copilot activity on the pane running the CLI.
-- The **TPM-compatible tmux plugin** lists tmux sessions and their activity markers in a status row above the window list. It doesn't start Copilot or enable the extension.
+- The **TPM-compatible tmux plugin** lists tmux sessions and their activity markers alongside the window list. It doesn't start Copilot or enable the extension.
 
 ## Prerequisites
 
@@ -54,13 +54,13 @@ set -g @plugin 'leocavalcante/tmux-copilot'
 
 Reload the config and press Prefix, then uppercase `I`, to install it with TPM.
 
-The plugin sets `status 2`, moves the existing window status row to `status-format[1]`, and puts the session list in `status-format[0]` above it. It prepends activity indicators to tmux's existing window status formats and sets the global status refresh interval to two seconds. The session list is rendered with tmux's native formats, so the highlighted session updates as soon as you switch; the interval controls how often session dots are recalculated. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
+The plugin uses one status row: sessions on the left, the centered window list, and the existing status-left and status-right content on the right. It preserves tmux's native window list and prepends activity indicators to its existing window formats. The session list uses tmux's native formats, so the highlighted session updates as soon as you switch. The global status refresh interval defaults to two seconds and controls how often session dots are recalculated. The plugin leaves `status-position` unchanged and requires a status format containing tmux's standard status-left and status-right sections. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5
 ```
 
-## Read the status rows
+## Read the status bar
 
 - **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
 - **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
@@ -69,7 +69,7 @@ set -g @tmux-copilot-status-interval 5
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
 - **Bold blue name:** The tmux session you're viewing, whether or not it's busy.
 
-The status rows can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The rows don't track terminal output, shell jobs, or every process in a window.
+The status bar can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The bar doesn't track terminal output, shell jobs, or every process in a window.
 
 ## License
 
