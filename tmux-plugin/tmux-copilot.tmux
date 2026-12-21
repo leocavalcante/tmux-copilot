@@ -25,7 +25,17 @@ shell_quote() {
 }
 
 quoted_script=$(shell_quote "$status_script")
-session_dot='#{?@copilot_session_busy,#[fg=#{?#{==:#{@copilot_session_busy},waiting},#dc322f,#{?#{==:#{@copilot_session_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
+tmux set-option -g @tmux-copilot-animation-script "$plugin_dir/scripts/animate.tmux"
+tmux set-option -ogq @tmux-copilot-animation-frame 0
+tmux set-option -g @tmux-copilot-pulse '#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},0},●,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},1},◉,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},2},◎,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},3},○,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},4},◎,◉}}}}}'
+tmux set-option -g @tmux-copilot-working-color '#{?#{||:#{<=:#{e|m:#{@tmux-copilot-animation-frame},14},1},#{||:#{&&:#{>=:#{e|m:#{@tmux-copilot-animation-frame},14},6},#{<=:#{e|m:#{@tmux-copilot-animation-frame},14},8}},#{==:#{e|m:#{@tmux-copilot-animation-frame},14},13}}},brightmagenta,magenta}'
+activity_format() {
+	option=$1
+	printf '%s' "#{?$option,#{?#{==:#{${option}},waiting},#[fg=#dc322f]●,#[fg=#{?#{==:#{${option}},compacting},blue,#{E:@tmux-copilot-working-color}}]#{E:@tmux-copilot-pulse}}#[default] ,}"
+}
+tmux set-option -g @tmux-copilot-session-activity "$(activity_format @copilot_session_busy)"
+tmux set-option -g @tmux-copilot-window-activity "$(activity_format @copilot_window_busy)"
+session_dot='#{E:@tmux-copilot-session-activity}'
 session_separator='#{?loop_last_flag,,  }'
 session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#83a598]#[bold]#{session_name}#[default]$session_separator}"
 first_status_format=$(tmux show-option -gqv 'status-format[0]')
@@ -58,10 +68,11 @@ tmux set-option -g status-interval "$interval"
 tmux set-option -g status-justify centre
 tmux set-option -g 'status-format[0]' "$combined_format"
 
-window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#dc322f,#{?#{==:#{@copilot_window_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
+window_activity_format='#{E:@tmux-copilot-window-activity}'
 legacy_window_activity_prefixes='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}
 #{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}
-#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
+#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}
+#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#dc322f,#{?#{==:#{@copilot_window_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 legacy_window_activity_suffix='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
 format_window_activity() {
 	format=$1
@@ -83,13 +94,18 @@ prepend_window_activity_format() {
 	current_format=${current_format:-$default_format}
 	current_format=${current_format#"$window_activity_format"}
 	while IFS= read -r legacy_prefix; do
-		current_format=${current_format#"$legacy_prefix"}
+		case $current_format in
+			"$legacy_prefix"*) current_format=${current_format#"$legacy_prefix"} ;;
+			*"$legacy_prefix"*)
+				current_format=${current_format%%"$legacy_prefix"*}$window_activity_format${current_format#*"$legacy_prefix"}
+				;;
+		esac
 	done <<EOF
 $legacy_window_activity_prefixes
 EOF
 	current_format=${current_format%"$legacy_window_activity_suffix"}
 	case $current_format in
-		*@copilot_window_busy*) ;;
+		*@copilot_window_busy*|*"$window_activity_format"*) ;;
 		*) current_format=$(format_window_activity "$current_format") ;;
 	esac
 	tmux set-option -g "$option" "$current_format"
@@ -97,3 +113,6 @@ EOF
 
 prepend_window_activity_format window-status-format '#I:#W#F'
 prepend_window_activity_format window-status-current-format '#I:#W#F'
+
+tmux if-shell -F '#{!=:#{@tmux-copilot-animation-running},1}' \
+	'set-option -g @tmux-copilot-animation-running 1 ; source-file -F "#{@tmux-copilot-animation-script}"'

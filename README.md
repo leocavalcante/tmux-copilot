@@ -62,14 +62,16 @@ The plugin uses one status row: sessions on the left, the centered window list, 
 set -g @tmux-copilot-status-interval 5
 ```
 
-- **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
-- **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
+- **Pulsing magenta dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
+- **Pulsing magenta dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
 - **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, a `sudo`/`ssh`/`git` password prompt, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
-- **Violet dot:** Copilot is compacting the conversation history. It takes priority over yellow.
+- **Pulsing blue dot:** Copilot is compacting the conversation history. It takes priority over working.
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
 - **Bold aqua name:** The tmux session you're viewing, whether or not it's busy.
 
-The status bar can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The bar doesn't track terminal output, shell jobs, or every process in a window.
+Working and compacting use Copilot CLI's six-frame pulse (`● ◉ ◎ ○ ◎ ◉`), advancing every 90 milliseconds, independently of the status refresh interval. Working alternates the terminal's normal and bright magenta on the CLI's color cycle; compacting uses terminal blue. These follow the CLI's default ANSI theme colors, not custom CLI themes or its true-color contrast adjustments. Both indicators share the same animation clock; they are not phase-locked to individual CLI processes. Waiting stays solid red. The animation uses tmux's native delayed commands, without a shell process per frame, and pauses when no clients are attached or no sessions need it.
+
+The status bar can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker shows working when a prompt is submitted or the last open prompt is resolved, compacting while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The bar doesn't track terminal output, shell jobs, or every process in a window.
 
 ## License
 
