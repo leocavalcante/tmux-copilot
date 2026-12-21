@@ -28,9 +28,9 @@ quoted_script=$(shell_quote "$status_script")
 tmux set-option -g status 2
 tmux set-option -g status-interval "$interval"
 
-session_dot='#{?@copilot_session_busy,#[fg=#{?#{==:#{@copilot_session_busy},waiting},#fb4934,#{?#{==:#{@copilot_session_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
+session_dot='#{?@copilot_session_busy,#[fg=#{?#{==:#{@copilot_session_busy},waiting},#dc322f,#{?#{==:#{@copilot_session_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 session_separator='#{?loop_last_flag,,  }'
-session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#83a598]#[bold]#{session_name}#[default]$session_separator}"
+session_list="#{S/n:$session_dot#{session_name}$session_separator,$session_dot#[fg=#268bd2]#[bold]#{session_name}#[default]$session_separator}"
 session_status_format="#[align=left] #($quoted_script)$session_list"
 first_status_format=$(tmux show-option -gqv 'status-format[0]')
 case $first_status_format in
@@ -42,9 +42,10 @@ case $first_status_format in
 		;;
 esac
 
-window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
+window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#dc322f,#{?#{==:#{@copilot_window_busy},compacting},#6c71c4,#b58900}}]●#[default] ,}'
 legacy_window_activity_prefixes='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}
-#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}'
+#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}
+#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
 legacy_window_activity_suffix='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
 prepend_window_activity_format() {
 	option=$1
