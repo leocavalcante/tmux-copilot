@@ -19,6 +19,8 @@ while IFS= read -r session; do
 			if printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ waiting$'; then
 				state='#[fg=#fb4934]●#[default] '
 				break
+			elif printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ compacting$'; then
+				state='#[fg=#d3869b]●#[default] '
 			elif [ -z "$state" ] && printf '%s\n' "$options" |
 				grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ 1$'; then
 				state='#[fg=#fabd2f]●#[default] '

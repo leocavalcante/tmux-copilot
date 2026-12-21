@@ -22,7 +22,18 @@ const tmuxCommand = process.env.TMUX_COMMAND || "tmux";
 let session;
 let sessionWorkingDirectory = process.cwd();
 let warnedAboutTmux = false;
-const pendingQuestions = new Set();
+const pendingRequests = new Set();
+const userRequestEvents = [
+	"user_input",
+	"elicitation",
+	"permission",
+	"exit_plan_mode",
+	"session_limits_exhausted",
+	"auto_mode_recovery_consent",
+	"auto_mode_switch",
+];
+let turnActive = false;
+let compacting = false;
 
 function failure(message) {
 	return { textResultForLlm: message, resultType: "failure" };
@@ -69,7 +80,7 @@ function paneIsBusy(paneId, sessionId) {
 		paneId,
 		`@copilot_busy_${sessionId}`,
 	]);
-	return activity === "1" || activity === "waiting";
+	return activity === "1" || activity === "waiting" || activity === "compacting";
 }
 
 function runTmux(command, args) {
@@ -88,9 +99,24 @@ async function updateActivity(sessionId, activity) {
 	}
 }
 
+function currentActivity() {
+	if (pendingRequests.size) {
+		return "waiting";
+	}
+	if (compacting) {
+		return "compacting";
+	}
+	return turnActive;
+}
+
+async function refreshActivity(sessionId) {
+	await updateActivity(sessionId, currentActivity());
+}
+
 async function resetActivity(sessionId) {
-	pendingQuestions.clear();
-	await updateActivity(sessionId, false);
+	pendingRequests.clear();
+	turnActive = false;
+	await refreshActivity(sessionId);
 }
 
 async function reportTmuxWarning(message) {
@@ -123,7 +149,8 @@ session = await joinSession({
 				return undefined;
 			},
 			onUserPromptSubmitted: async (input) => {
-				await updateActivity(input.sessionId, pendingQuestions.size ? "waiting" : true);
+				turnActive = true;
+				await refreshActivity(input.sessionId);
 				return undefined;
 			},
 			onAgentStop: async (input) => {
@@ -131,6 +158,7 @@ session = await joinSession({
 				return undefined;
 			},
 			onSessionEnd: async (input) => {
+				compacting = false;
 				await resetActivity(input.sessionId);
 				try {
 					clearCopilotSessionPane(input.sessionId, process.env, (_command, args) => runTmux(tmuxCommand, args));
@@ -298,15 +326,40 @@ session = await joinSession({
 
 session.on("tool.execution_start", async ({ data }) => {
 	if (data.toolName === "ask_user") {
-		pendingQuestions.add(data.toolCallId);
-		await updateActivity(session.sessionId, "waiting");
+		pendingRequests.add(`tool:${data.toolCallId}`);
+		await refreshActivity(session.sessionId);
 	}
 });
 
 session.on("tool.execution_complete", async ({ data }) => {
-	if (pendingQuestions.delete(data.toolCallId) && pendingQuestions.size === 0) {
-		await updateActivity(session.sessionId, true);
+	if (pendingRequests.delete(`tool:${data.toolCallId}`)) {
+		await refreshActivity(session.sessionId);
 	}
+});
+
+for (const name of userRequestEvents) {
+	session.on(`${name}.requested`, async ({ data }) => {
+		if (name === "permission" && data.resolvedByHook) {
+			return;
+		}
+		pendingRequests.add(`${name}:${data.requestId}`);
+		await refreshActivity(session.sessionId);
+	});
+	session.on(`${name}.completed`, async ({ data }) => {
+		if (pendingRequests.delete(`${name}:${data.requestId}`)) {
+			await refreshActivity(session.sessionId);
+		}
+	});
+}
+
+session.on("session.compaction_start", async () => {
+	compacting = true;
+	await refreshActivity(session.sessionId);
+});
+
+session.on("session.compaction_complete", async () => {
+	compacting = false;
+	await refreshActivity(session.sessionId);
 });
 
 session.on("session.shutdown", async () => {

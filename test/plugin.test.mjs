@@ -19,7 +19,7 @@ test("tmux plugin installs its status row without touching the live server", () 
 		tmux(["new-session", "-d", "-s", "plugin-test", "-n", "shell", "sleep 30"]);
 		tmux(["set-option", "-g", "@tmux-copilot-status-interval", "5"]);
 		tmux(["set-option", "-g", "window-status-format", "#I | #W#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}"]);
-		tmux(["set-option", "-g", "window-status-current-format", "#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}current #W"]);
+		tmux(["set-option", "-g", "window-status-current-format", "#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}current #W"]);
 		const statusRow = (index) => tmux(["show-options", "-gv", `status-format[${index}]`]);
 		const windowRow = statusRow(0);
 		tmux(["run-shell", plugin]);
@@ -53,8 +53,16 @@ test("tmux plugin installs its status row without touching the live server", () 
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#fb4934]●#[default] 0 | shell");
 		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=#fb4934]●#[default] current shell");
 		assert.match(renderSessionStatus(), /^#\[fg=#fb4934\]●/);
-		tmux(["set-option", "-p", "-u", "-t", paneId, "@copilot_busy_session-1"]);
+		setCopilotActivity("session-1", "compacting", env, execute);
+		assert.equal(refreshCopilotWindowActivity(env, execute), true);
+		assert.match(renderWindowStatus("window-status-format"), /^#\[fg=#fb4934\]●/);
+		assert.match(renderSessionStatus(), /^#\[fg=#fb4934\]●/);
 		setCopilotActivity("session-2", true, otherEnv, execute);
+		assert.equal(refreshCopilotWindowActivity(otherEnv, execute), true);
+		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#d3869b]●#[default] 0 | shell");
+		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=#d3869b]●#[default] current shell");
+		assert.match(renderSessionStatus(), /^#\[fg=#d3869b\]●/);
+		tmux(["set-option", "-p", "-u", "-t", paneId, "@copilot_busy_session-1"]);
 		assert.equal(refreshCopilotWindowActivity(otherEnv, execute), true);
 		assert.match(renderWindowStatus("window-status-current-format"), /^#\[fg=#fabd2f\]●/);
 		assert.match(renderSessionStatus(), /^#\[fg=#fabd2f\]●/);

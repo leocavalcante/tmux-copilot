@@ -2,7 +2,12 @@ import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
-const activityOptions = /^(@copilot_busy_[A-Za-z0-9_-]+)\s+(1|waiting)$/gm;
+const activityOptions = /^(@copilot_busy_[A-Za-z0-9_-]+)\s+(1|waiting|compacting)$/gm;
+const activityRank = { "1": 1, compacting: 2, waiting: 3 };
+
+export function strongerActivity(current, candidate) {
+	return (activityRank[candidate] ?? 0) > (activityRank[current] ?? 0) ? candidate : current;
+}
 
 export function busyOptionName(sessionId) {
 	if (!/^[A-Za-z0-9_-]+$/.test(sessionId)) {
@@ -61,8 +66,9 @@ export function setCopilotActivity(sessionId, activity, env = process.env, execu
 		return false;
 	}
 	const option = busyOptionName(sessionId);
+	const value = activity === "waiting" || activity === "compacting" ? activity : "1";
 	const args = activity
-		? ["set-option", "-p", "-t", env.TMUX_PANE, option, activity === "waiting" ? activity : "1"]
+		? ["set-option", "-p", "-t", env.TMUX_PANE, option, value]
 		: ["set-option", "-p", "-u", "-t", env.TMUX_PANE, option];
 	execute("tmux", args, { stdio: "ignore" });
 	return true;
@@ -71,10 +77,7 @@ export function setCopilotActivity(sessionId, activity, env = process.env, execu
 export function readPaneActivity(options) {
 	let activity = "";
 	for (const [, , value] of options.matchAll(activityOptions)) {
-		if (value === "waiting") {
-			return value;
-		}
-		activity = value;
+		activity = strongerActivity(activity, value);
 	}
 	return activity;
 }
@@ -93,11 +96,7 @@ export function refreshCopilotWindowActivity(env = process.env, execute = run) {
 	let activity = "";
 	for (const paneId of panes) {
 		const paneActivity = readPaneActivity(execute("tmux", ["show-options", "-pq", "-t", paneId]));
-		if (paneActivity === "waiting") {
-			activity = paneActivity;
-			break;
-		}
-		activity ||= paneActivity;
+		activity = strongerActivity(activity, paneActivity);
 	}
 	const args = activity
 		? ["set-option", "-w", "-t", windowId, "@copilot_window_busy", activity]

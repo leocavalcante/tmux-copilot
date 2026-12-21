@@ -35,15 +35,20 @@ if [ "$first_status_format" != "$session_status_format" ]; then
 	tmux set-option -g 'status-format[0]' "$session_status_format"
 fi
 
-window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}'
-legacy_window_activity_prefix='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}'
+window_activity_format='#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
+legacy_window_activity_prefixes='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}
+#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}'
 legacy_window_activity_suffix='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
 prepend_window_activity_format() {
 	option=$1
 	default_format=$2
 	current_format=$(tmux show-option -gqv "$option" || :)
 	current_format=${current_format:-$default_format}
-	current_format=${current_format#"$legacy_window_activity_prefix"}
+	while IFS= read -r legacy_prefix; do
+		current_format=${current_format#"$legacy_prefix"}
+	done <<EOF
+$legacy_window_activity_prefixes
+EOF
 	current_format=${current_format%"$legacy_window_activity_suffix"}
 	case $current_format in
 		*@copilot_window_busy*) ;;
