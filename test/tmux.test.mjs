@@ -61,10 +61,13 @@ test("window activity reflects busy panes and clears when the window is idle", (
 	const execute = (_command, args) => {
 		calls.push(args);
 		if (args[0] === "display-message") {
-			return "@4";
+			return args.at(-1) === "#{session_id}" ? "$2" : "@4";
 		}
 		if (args[0] === "list-panes") {
 			return "%7\n%8";
+		}
+		if (args[0] === "list-windows") {
+			return "\nwaiting";
 		}
 		if (args[0] === "show-options" && args.includes("%7")) {
 			return "@copilot_busy_session-123 1";
@@ -73,13 +76,18 @@ test("window activity reflects busy panes and clears when the window is idle", (
 	};
 
 	assert.equal(refreshCopilotWindowActivity(env, execute), true);
-	assert.deepEqual(calls.at(-1), ["set-option", "-w", "-t", "@4", "@copilot_window_busy", "1"]);
+	assert.deepEqual(calls.at(-4), ["set-option", "-w", "-t", "@4", "@copilot_window_busy", "1"]);
+	assert.deepEqual(calls.at(-1), ["set-option", "-t", "$2", "@copilot_session_busy", "waiting"]);
 	calls.length = 0;
 	assert.equal(refreshCopilotWindowActivity(env, (_command, args) => {
 		calls.push(args);
-		return args[0] === "display-message" ? "@4" : args[0] === "list-panes" ? "%7" : "";
+		if (args[0] === "display-message") {
+			return args.at(-1) === "#{session_id}" ? "$2" : "@4";
+		}
+		return args[0] === "list-panes" ? "%7" : "";
 	}), false);
-	assert.deepEqual(calls.at(-1), ["set-option", "-w", "-u", "-t", "@4", "@copilot_window_busy"]);
+	assert.deepEqual(calls.at(-1), ["set-option", "-u", "-t", "$2", "@copilot_session_busy"]);
+	assert.deepEqual(calls.at(-4), ["set-option", "-w", "-u", "-t", "@4", "@copilot_window_busy"]);
 });
 
 test("session hooks track the Copilot ID on its tmux pane", () => {

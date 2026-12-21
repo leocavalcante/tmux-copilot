@@ -54,7 +54,7 @@ set -g @plugin 'leocavalcante/tmux-copilot'
 
 Reload the config and press Prefix, then uppercase `I`, to install it with TPM.
 
-The plugin sets `status 2`, moves the existing window status row to `status-format[1]`, and puts the session list in `status-format[0]` above it. It prepends activity indicators to tmux's existing window status formats and sets the global status refresh interval to two seconds. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
+The plugin sets `status 2`, moves the existing window status row to `status-format[1]`, and puts the session list in `status-format[0]` above it. It prepends activity indicators to tmux's existing window status formats and sets the global status refresh interval to two seconds. The session list is rendered with tmux's native formats, so the highlighted session updates as soon as you switch; the interval controls how often session dots are recalculated. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5
@@ -68,7 +68,6 @@ set -g @tmux-copilot-status-interval 5
 - **Purple dot:** Copilot is compacting the conversation history. It takes priority over yellow.
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
 - **Bold teal name:** The tmux session you're viewing, whether or not it's busy.
-- **Red `?`:** The script couldn't list tmux sessions or couldn't list the panes for that session.
 
 The status rows can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, purple while compaction runs, and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The rows don't track terminal output, shell jobs, or every process in a window.
 

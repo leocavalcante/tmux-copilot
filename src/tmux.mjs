@@ -102,7 +102,23 @@ export function refreshCopilotWindowActivity(env = process.env, execute = run) {
 		? ["set-option", "-w", "-t", windowId, "@copilot_window_busy", activity]
 		: ["set-option", "-w", "-u", "-t", windowId, "@copilot_window_busy"];
 	execute("tmux", args, { stdio: "ignore" });
+	refreshCopilotSessionActivity(windowId, execute);
 	return Boolean(activity);
+}
+
+function refreshCopilotSessionActivity(windowId, execute) {
+	const sessionId = execute("tmux", ["display-message", "-p", "-t", windowId, "#{session_id}"]);
+	if (!/^\$\d+$/.test(sessionId)) {
+		return;
+	}
+	let activity = "";
+	for (const value of execute("tmux", ["list-windows", "-t", sessionId, "-F", "#{@copilot_window_busy}"]).split("\n")) {
+		activity = strongerActivity(activity, value.trim());
+	}
+	const args = activity
+		? ["set-option", "-t", sessionId, "@copilot_session_busy", activity]
+		: ["set-option", "-u", "-t", sessionId, "@copilot_session_busy"];
+	execute("tmux", args, { stdio: "ignore" });
 }
 
 export function setCopilotSessionPane(sessionId, env = process.env, execute = run) {

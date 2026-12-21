@@ -37,10 +37,14 @@ test("tmux plugin installs its status row without touching the live server", () 
 		const execute = (_command, args) => tmux(args);
 		const renderWindowStatus = (option) => tmux(["display-message", "-p", "-t", windowId, `#{E:${option}}`]);
 		const tmuxPid = tmux(["display-message", "-p", "#{pid}"]);
-		const renderSessionStatus = () => execFileSync(resolve("scripts/tmux-session-activity"), [], {
-			encoding: "utf8",
-			env: { ...process.env, TMUX: `${socket},${tmuxPid},0` },
-		});
+		const renderSessionStatus = () => {
+			assert.equal(execFileSync(resolve("scripts/tmux-session-activity"), [], {
+				encoding: "utf8",
+				env: { ...process.env, TMUX: `${socket},${tmuxPid},0` },
+			}), "");
+			const format = statusRow(0).replace(/#\([^)]*\)/, "");
+			return tmux(["display-message", "-p", "-t", paneId, format]).replace(/^#\[align=left\] /, "");
+		};
 		tmux(["set-option", "-p", "-t", paneId, "@copilot_busy_session-1", "1"]);
 		assert.equal(refreshCopilotWindowActivity(env, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#fabd2f]●#[default] 0 | shell");
@@ -70,7 +74,9 @@ test("tmux plugin installs its status row without touching the live server", () 
 		assert.equal(refreshCopilotWindowActivity(env, execute), false);
 		assert.equal(renderWindowStatus("window-status-format"), "0 | shell");
 		assert.equal(renderWindowStatus("window-status-current-format"), "current shell");
-		assert.equal(renderSessionStatus(), "plugin-test#[default]");
+		assert.equal(renderSessionStatus(), "plugin-test");
+		tmux(["new-session", "-d", "-s", "other", "sleep 30"]);
+		assert.equal(renderSessionStatus(), "other  plugin-test");
 	} finally {
 		if (existsSync(socket)) {
 			tmux(["kill-server"]);
