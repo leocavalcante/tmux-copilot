@@ -22,13 +22,21 @@ test("tmux plugin installs its status row without touching the live server", () 
 		tmux(["set-option", "-g", "@tmux-copilot-status-interval", "5"]);
 		tmux(["set-option", "-g", "window-status-format", "#I | #W#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}"]);
 		tmux(["set-option", "-g", "window-status-current-format", "#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}#[fg=blue,bold]  #W"]);
+		tmux(["set-option", "-g", "status-left", "LEFT"]);
+		tmux(["set-option", "-g", "status-right", "RIGHT"]);
 		const statusRow = (index) => tmux(["show-options", "-gv", `status-format[${index}]`]);
 		const windowRow = statusRow(0);
+		tmux(["set-option", "-g", "status-format[1]", windowRow]);
+		tmux(["set-option", "-g", "status-format[0]", "#[align=right] #(tmux-session-activity)old"]);
 		tmux(["run-shell", plugin]);
-		assert.equal(tmux(["show-options", "-gv", "status"]), "2");
+		assert.equal(tmux(["show-options", "-gv", "status"]), "on");
+		assert.equal(tmux(["show-options", "-gv", "status-justify"]), "centre");
 		assert.equal(tmux(["show-options", "-gv", "status-interval"]), "5");
 		const sessionRow = statusRow(0);
 		assert.ok(sessionRow.includes(statusScript));
+		assert.match(sessionRow, /^#\{@tmux-copilot-single-row\}/);
+		assert.match(sessionRow, /#\{W:/);
+		assert.ok(sessionRow.indexOf("status-left}") > sessionRow.indexOf("status-right-style"));
 		assert.equal(statusRow(1), windowRow);
 		tmux(["run-shell", plugin]);
 		assert.equal(statusRow(0), sessionRow);
@@ -44,9 +52,15 @@ test("tmux plugin installs its status row without touching the live server", () 
 				encoding: "utf8",
 				env: { ...process.env, TMUX: `${socket},${tmuxPid},0` },
 			}), "");
-			const format = statusRow(0).replace(/#\([^)]*\)/, "");
-			return tmux(["display-message", "-p", "-t", paneId, format]).replace(/^#\[align=left\] /, "");
+			const row = statusRow(0);
+			const start = row.indexOf("#{S/n:");
+			const end = row.indexOf("#[pop-default]", start);
+			return tmux(["display-message", "-p", "-t", paneId, row.slice(start, end)]).trim();
 		};
+		const renderedRow = tmux(["display-message", "-p", "-t", paneId, "#{E:status-format[0]}"]);
+		assert.ok(renderedRow.indexOf("plugin-test") < renderedRow.indexOf("shell"));
+		assert.ok(renderedRow.indexOf("shell") < renderedRow.indexOf("LEFT"));
+		assert.ok(renderedRow.indexOf("LEFT") < renderedRow.indexOf("RIGHT"));
 		tmux(["set-option", "-p", "-t", paneId, "@copilot_busy_session-1", "1"]);
 		assert.equal(refreshCopilotWindowActivity(env, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#b58900]●#[default] 0 | shell");
@@ -79,6 +93,9 @@ test("tmux plugin installs its status row without touching the live server", () 
 		assert.equal(renderSessionStatus(), "plugin-test");
 		tmux(["new-session", "-d", "-s", "other", "sleep 30"]);
 		assert.equal(renderSessionStatus(), "other  plugin-test");
+		tmux(["set-option", "-g", "status-format[0]", windowRow]);
+		tmux(["run-shell", plugin]);
+		assert.equal(statusRow(0), sessionRow);
 	} finally {
 		if (existsSync(socket)) {
 			tmux(["kill-server"]);

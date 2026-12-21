@@ -54,9 +54,9 @@ New and resumed windows open in the background without switching away from your 
 
 The start tool asks the new session to report progress, completion, blockers, and requests for input back to the parent. Those reports require Copilot CLI peer messaging to be enabled in both sessions (`/settings sessionManagementTools.enabled on`); the extension supplies the instructions, not the messaging transport. After reporting completion, a child waits idle for its parent to close it with `copilot_tmux_close_session`. Enable and approve the extension in each session where you want activity tracked; starting or resuming a session doesn't bypass trust or launch prompts.
 
-## Read the tmux status rows
+## Read the tmux status bar
 
-The plugin sets `status 2`, moves the existing window status row to `status-format[1]`, and puts the session list in `status-format[0]` above it. It prepends activity indicators to tmux's existing window status formats and sets the global status refresh interval to two seconds. The session list is rendered with tmux's native formats, so the highlighted session updates as soon as you switch; the interval controls how often session dots are recalculated. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
+The plugin uses one status row: sessions on the left, the centered window list, and the existing status-left and status-right content on the right. It preserves tmux's native window list and prepends activity indicators to its existing window formats. The session list uses tmux's native formats, so the highlighted session updates as soon as you switch. The global status refresh interval defaults to two seconds and controls how often session dots are recalculated. The plugin leaves `status-position` unchanged and requires a status format containing tmux's standard status-left and status-right sections. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5
@@ -64,12 +64,12 @@ set -g @tmux-copilot-status-interval 5
 
 - **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
 - **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
-- **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
+- **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, a `sudo`/`ssh`/`git` password prompt, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
 - **Violet dot:** Copilot is compacting the conversation history. It takes priority over yellow.
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
-- **Bold teal name:** The tmux session you're viewing, whether or not it's busy.
+- **Bold blue name:** The tmux session you're viewing, whether or not it's busy.
 
-The status rows can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The rows don't track terminal output, shell jobs, or every process in a window.
+The status bar can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The bar doesn't track terminal output, shell jobs, or every process in a window.
 
 ## License
 
