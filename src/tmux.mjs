@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
+const activityOptions = /^(@copilot_busy_[A-Za-z0-9_-]+)\s+(1|waiting)$/gm;
+
 export function busyOptionName(sessionId) {
 	if (!/^[A-Za-z0-9_-]+$/.test(sessionId)) {
 		throw new Error("Invalid Copilot session ID.");
@@ -54,16 +56,27 @@ export function getTmuxContext(env = process.env, execute = run) {
 	return { paneId, sessionId };
 }
 
-export function setCopilotActivity(sessionId, busy, env = process.env, execute = run) {
+export function setCopilotActivity(sessionId, activity, env = process.env, execute = run) {
 	if (!env.TMUX || !/^%\d+$/.test(env.TMUX_PANE ?? "")) {
 		return false;
 	}
 	const option = busyOptionName(sessionId);
-	const args = busy
-		? ["set-option", "-p", "-t", env.TMUX_PANE, option, "1"]
+	const args = activity
+		? ["set-option", "-p", "-t", env.TMUX_PANE, option, activity === "waiting" ? activity : "1"]
 		: ["set-option", "-p", "-u", "-t", env.TMUX_PANE, option];
 	execute("tmux", args, { stdio: "ignore" });
 	return true;
+}
+
+export function readPaneActivity(options) {
+	let activity = "";
+	for (const [, , value] of options.matchAll(activityOptions)) {
+		if (value === "waiting") {
+			return value;
+		}
+		activity = value;
+	}
+	return activity;
 }
 
 export function refreshCopilotWindowActivity(env = process.env, execute = run) {
@@ -77,15 +90,20 @@ export function refreshCopilotWindowActivity(env = process.env, execute = run) {
 	const panes = execute("tmux", ["list-panes", "-t", windowId, "-F", "#{pane_id}"])
 		.split("\n")
 		.filter(Boolean);
-	const busy = panes.some((paneId) => {
-		const options = execute("tmux", ["show-options", "-pq", "-t", paneId]);
-		return /^@copilot_busy_[A-Za-z0-9_-]+\s+1$/m.test(options);
-	});
-	const args = busy
-		? ["set-option", "-w", "-t", windowId, "@copilot_window_busy", "1"]
+	let activity = "";
+	for (const paneId of panes) {
+		const paneActivity = readPaneActivity(execute("tmux", ["show-options", "-pq", "-t", paneId]));
+		if (paneActivity === "waiting") {
+			activity = paneActivity;
+			break;
+		}
+		activity ||= paneActivity;
+	}
+	const args = activity
+		? ["set-option", "-w", "-t", windowId, "@copilot_window_busy", activity]
 		: ["set-option", "-w", "-u", "-t", windowId, "@copilot_window_busy"];
 	execute("tmux", args, { stdio: "ignore" });
-	return busy;
+	return Boolean(activity);
 }
 
 export function setCopilotSessionPane(sessionId, env = process.env, execute = run) {
@@ -116,11 +134,8 @@ export function clearCopilotActivityOptions(env = process.env, execute = run) {
 		return;
 	}
 	const options = execute("tmux", ["show-options", "-pq", "-t", env.TMUX_PANE]);
-	for (const line of options.split("\n")) {
-		const match = line.match(/^(@copilot_busy_[A-Za-z0-9_-]+)\s+1$/);
-		if (match) {
-			execute("tmux", ["set-option", "-p", "-u", "-t", env.TMUX_PANE, match[1]], { stdio: "ignore" });
-		}
+	for (const [, option] of options.matchAll(activityOptions)) {
+		execute("tmux", ["set-option", "-p", "-u", "-t", env.TMUX_PANE, option], { stdio: "ignore" });
 	}
 }
 

@@ -15,10 +15,13 @@ while IFS= read -r session; do
 	if panes=$(tmux list-panes -s -t "$session_id" -F '#{pane_id}'); then
 		while IFS= read -r pane; do
 			[ -n "$pane" ] || continue
-			if tmux show-options -pq -t "$pane" |
+			options=$(tmux show-options -pq -t "$pane")
+			if printf '%s\n' "$options" | grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ waiting$'; then
+				state='#[fg=#fb4934]●#[default] '
+				break
+			elif [ -z "$state" ] && printf '%s\n' "$options" |
 				grep -Eq '^@copilot_busy_[A-Za-z0-9_-]+ 1$'; then
 				state='#[fg=#fabd2f]●#[default] '
-				break
 			fi
 		done <<EOF
 $panes

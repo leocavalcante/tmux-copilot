@@ -7,6 +7,7 @@ import {
 	getTmuxContext,
 	listCopilotPanes,
 	listTmuxSessions,
+	readPaneActivity,
 	requireDirectory,
 	refreshCopilotWindowActivity,
 	run,
@@ -21,6 +22,7 @@ const tmuxCommand = process.env.TMUX_COMMAND || "tmux";
 let session;
 let sessionWorkingDirectory = process.cwd();
 let warnedAboutTmux = false;
+const pendingQuestions = new Set();
 
 function failure(message) {
 	return { textResultForLlm: message, resultType: "failure" };
@@ -55,18 +57,19 @@ function listPaneActivity(sessionId) {
 	]);
 	return panes.split("\n").filter(Boolean).some((paneId) => {
 		const options = runTmux(tmuxCommand, ["show-options", "-pq", "-t", paneId]);
-		return /^@copilot_busy_[A-Za-z0-9_-]+\s+1$/m.test(options);
+		return Boolean(readPaneActivity(options));
 	});
 }
 
 function paneIsBusy(paneId, sessionId) {
-	return runTmux(tmuxCommand, [
+	const activity = runTmux(tmuxCommand, [
 		"show-options",
 		"-pqv",
 		"-t",
 		paneId,
 		`@copilot_busy_${sessionId}`,
-	]) === "1";
+	]);
+	return activity === "1" || activity === "waiting";
 }
 
 function runTmux(command, args) {
@@ -76,13 +79,18 @@ function runTmux(command, args) {
 	}).trim();
 }
 
-async function updateActivity(sessionId, busy) {
+async function updateActivity(sessionId, activity) {
 	try {
-		setCopilotActivity(sessionId, busy, process.env, (_command, args) => runTmux(tmuxCommand, args));
+		setCopilotActivity(sessionId, activity, process.env, (_command, args) => runTmux(tmuxCommand, args));
 		refreshCopilotWindowActivity(process.env, (_command, args) => runTmux(tmuxCommand, args));
 	} catch (error) {
 		await reportTmuxWarning(`could not update the activity indicator: ${error.message}`);
 	}
+}
+
+async function resetActivity(sessionId) {
+	pendingQuestions.clear();
+	await updateActivity(sessionId, false);
 }
 
 async function reportTmuxWarning(message) {
@@ -115,15 +123,15 @@ session = await joinSession({
 				return undefined;
 			},
 			onUserPromptSubmitted: async (input) => {
-				await updateActivity(input.sessionId, true);
+				await updateActivity(input.sessionId, pendingQuestions.size ? "waiting" : true);
 				return undefined;
 			},
 			onAgentStop: async (input) => {
-				await updateActivity(input.sessionId, false);
+				await resetActivity(input.sessionId);
 				return undefined;
 			},
 			onSessionEnd: async (input) => {
-				await updateActivity(input.sessionId, false);
+				await resetActivity(input.sessionId);
 				try {
 					clearCopilotSessionPane(input.sessionId, process.env, (_command, args) => runTmux(tmuxCommand, args));
 					refreshCopilotWindowActivity(process.env, (_command, args) => runTmux(tmuxCommand, args));
@@ -288,6 +296,19 @@ session = await joinSession({
 	},
 });
 
+session.on("tool.execution_start", async ({ data }) => {
+	if (data.toolName === "ask_user") {
+		pendingQuestions.add(data.toolCallId);
+		await updateActivity(session.sessionId, "waiting");
+	}
+});
+
+session.on("tool.execution_complete", async ({ data }) => {
+	if (pendingQuestions.delete(data.toolCallId) && pendingQuestions.size === 0) {
+		await updateActivity(session.sessionId, true);
+	}
+});
+
 session.on("session.shutdown", async () => {
 	try {
 		clearCopilotActivityOptions(process.env, (_command, args) => runTmux(tmuxCommand, args));
@@ -299,5 +320,5 @@ session.on("session.shutdown", async () => {
 });
 
 session.on("session.idle", async () => {
-	await updateActivity(session.sessionId, false);
+	await resetActivity(session.sessionId);
 });
