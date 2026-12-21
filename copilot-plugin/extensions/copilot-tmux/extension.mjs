@@ -15,7 +15,7 @@ import {
 	setCopilotActivity,
 	setCopilotSessionPane,
 	shellQuote,
-} from "../../../src/tmux.mjs";
+} from "../../src/tmux.mjs";
 
 const copilotCommand = process.env.COPILOT_COMMAND || "copilot";
 const tmuxCommand = process.env.TMUX_COMMAND || "tmux";

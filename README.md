@@ -2,24 +2,46 @@
 
 Run interactive GitHub Copilot CLI tasks in separate tmux windows and see which tmux sessions are doing Copilot work.
 
-- The **Copilot CLI project extension** adds tools to list, start, resume, and close sessions. Its hooks mark foreground Copilot activity on the pane running the CLI.
-- The **TPM-compatible tmux plugin** lists tmux sessions and their activity markers in a status row above the window list. It doesn't start Copilot or enable the extension.
+- [`copilot-plugin/`](copilot-plugin) ships the Copilot CLI extension that adds session tools and publishes pane activity.
+- [`tmux-plugin/`](tmux-plugin) renders session and window activity in the tmux status bar. It doesn't start Copilot or enable the extension.
 
 ## Prerequisites
 
 - A local tmux session, with `tmux` and `copilot` on `PATH`.
-- GitHub Copilot CLI with support for experimental project extensions. Run it inside tmux to use the session tools and record activity.
-- TPM is optional. You can load the tmux plugin directly from this checkout.
+- GitHub Copilot CLI with support for experimental extensions. Run it inside tmux to use the session tools and record activity.
 
-## Enable the Copilot CLI extension
+## Install the tmux plugin
 
-From the root of this checkout, inside tmux, run:
+With [TPM](https://github.com/tmux-plugins/tpm), add this before TPM's initialization line in `~/.tmux.conf`:
+
+```tmux
+set -g @plugin 'leocavalcante/tmux-copilot'
+```
+
+Run `tmux source-file ~/.tmux.conf`, then press Prefix followed by uppercase `I` to install the plugin. TPM loads the root `tmux-copilot.tmux` entry point, which delegates to `tmux-plugin/`.
+
+Without TPM, add `run-shell '/absolute/path/to/tmux-copilot/tmux-plugin/tmux-copilot.tmux'` to `~/.tmux.conf` and reload it.
+
+## Install the Copilot CLI plugin
+
+Register this repository as a [Copilot CLI plugin marketplace](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing) and install its plugin:
+
+```sh
+copilot plugin marketplace add leocavalcante/tmux-copilot
+copilot plugin install tmux-copilot@tmux-copilot
+```
+
+If you previously installed a personal copy of this extension in `~/.copilot/extensions/`, disable or remove that copy to avoid loading it twice. Start Copilot inside tmux from any working directory:
 
 ```sh
 copilot --experimental
 ```
 
-When prompted, trust the folder and approve the `copilot-tmux` extension launch. Then ask Copilot to list sessions, start a task in a new tmux window, or resume a saved session by ID. These are tools Copilot calls, not commands you type at the shell:
+When prompted, trust the folder and approve the extension launch. Use `/extensions manage` to check that `tmux-copilot:copilot-tmux` is running.
+
+## Use the Copilot session tools
+
+Ask Copilot to list sessions, start a task in a new tmux window, or resume a saved session by ID. These are tools Copilot calls, not commands you type at the shell:
 
 | Tool | What it does |
 | --- | --- |
@@ -32,35 +54,13 @@ New and resumed windows open in the background without switching away from your 
 
 The start tool asks the new session to report progress, completion, blockers, and requests for input back to the parent. Those reports require Copilot CLI peer messaging to be enabled in both sessions (`/settings sessionManagementTools.enabled on`); the extension supplies the instructions, not the messaging transport. After reporting completion, a child waits idle for its parent to close it with `copilot_tmux_close_session`. Enable and approve the extension in each session where you want activity tracked; starting or resuming a session doesn't bypass trust or launch prompts.
 
-## Install the tmux plugin
-
-### From a local checkout
-
-Add this to `~/.tmux.conf`, replacing the example path with the absolute path to your checkout:
-
-```tmux
-run-shell '/absolute/path/to/tmux-copilot/tmux-copilot.tmux'
-```
-
-Reload the config from inside tmux with `tmux source-file ~/.tmux.conf`.
-
-### With TPM
-
-Add this before TPM's initialization line in `~/.tmux.conf`:
-
-```tmux
-set -g @plugin 'leocavalcante/tmux-copilot'
-```
-
-Reload the config and press Prefix, then uppercase `I`, to install it with TPM.
+## Read the tmux status rows
 
 The plugin sets `status 2`, moves the existing window status row to `status-format[1]`, and puts the session list in `status-format[0]` above it. It prepends activity indicators to tmux's existing window status formats and sets the global status refresh interval to two seconds. The session list is rendered with tmux's native formats, so the highlighted session updates as soon as you switch; the interval controls how often session dots are recalculated. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5
 ```
-
-## Read the status rows
 
 - **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
 - **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.

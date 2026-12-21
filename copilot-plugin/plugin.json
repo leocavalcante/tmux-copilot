@@ -1,0 +1,6 @@
+{
+  "name": "tmux-copilot",
+  "description": "Manage interactive Copilot CLI sessions in tmux and publish their activity.",
+  "license": "MIT",
+  "extensions": "extensions/"
+}

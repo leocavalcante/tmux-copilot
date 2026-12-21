@@ -1,0 +1,13 @@
+{
+  "name": "tmux-copilot",
+  "owner": {
+    "name": "leocavalcante"
+  },
+  "plugins": [
+    {
+      "name": "tmux-copilot",
+      "description": "Manage interactive Copilot CLI sessions in tmux and publish their activity.",
+      "source": "./copilot-plugin"
+    }
+  ]
+}
