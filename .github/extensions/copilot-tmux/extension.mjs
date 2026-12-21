@@ -152,10 +152,18 @@ async function reportTmuxWarning(message) {
 	}
 }
 
+function foregroundOnly(handler) {
+	return async (input) => {
+		if (!session || input.sessionId === session.sessionId) {
+			return handler(input);
+		}
+	};
+}
+
 session = await joinSession({
 	hooks: {
 		handlers: {
-			onSessionStart: async (input) => {
+			onSessionStart: foregroundOnly(async (input) => {
 				sessionWorkingDirectory = input.workingDirectory || sessionWorkingDirectory;
 				try {
 					clearCopilotActivityOptions(process.env, (_command, args) => runTmux(tmuxCommand, args));
@@ -173,18 +181,18 @@ session = await joinSession({
 					await reportTmuxWarning(`could not mark the Copilot pane: ${error.message}`);
 				}
 				return undefined;
-			},
-			onUserPromptSubmitted: async (input) => {
+			}),
+			onUserPromptSubmitted: foregroundOnly(async (input) => {
 				turnActive = true;
 				startAskpassPolling(input.sessionId);
 				await refreshActivity(input.sessionId);
 				return undefined;
-			},
-			onAgentStop: async (input) => {
+			}),
+			onAgentStop: foregroundOnly(async (input) => {
 				await resetActivity(input.sessionId);
 				return undefined;
-			},
-			onSessionEnd: async (input) => {
+			}),
+			onSessionEnd: foregroundOnly(async (input) => {
 				compacting = false;
 				await resetActivity(input.sessionId);
 				try {
@@ -194,7 +202,7 @@ session = await joinSession({
 					await reportTmuxWarning(`could not clear the session marker: ${error.message}`);
 				}
 				return undefined;
-			},
+			}),
 		},
 	},
 	tools: {
