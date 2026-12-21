@@ -56,17 +56,16 @@ case $base_status_format in
 		;;
 esac
 session_content="#[norange] #($quoted_script)$session_list "
-right_with_left="#[push-default]#[#{E:status-left-style}]$left_content#[pop-default] $right_content"
 before_left=${base_status_format%%"$left_content"*}
 after_left=${base_status_format#*"$left_content"}
 before_right=${after_left%%"$right_content"*}
 after_right=${after_left#*"$right_content"}
-combined_format="#{@tmux-copilot-single-row}$before_left$session_content$before_right$right_with_left$after_right"
+combined_format="#{@tmux-copilot-single-row}$before_left$before_right$session_content$after_right"
 
 tmux set-option -g @tmux-copilot-base-status-format "$base_status_format"
 tmux set-option -g status on
 tmux set-option -g status-interval "$interval"
-tmux set-option -g status-justify centre
+tmux set-option -g status-justify left
 tmux set-option -g 'status-format[0]' "$combined_format"
 
 window_activity_format='#{E:@tmux-copilot-window-activity}'

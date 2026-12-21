@@ -56,7 +56,7 @@ The start tool asks the new session to report progress, completion, blockers, an
 
 ## Read the tmux status bar
 
-The plugin uses one status row: sessions on the left, the centered window list, and the existing status-left and status-right content on the right. It preserves tmux's native window list and prepends activity indicators to its existing window formats. The session list uses tmux's native formats, so the highlighted session updates as soon as you switch. The global status refresh interval defaults to two seconds and controls how often session dots are recalculated. The plugin leaves `status-position` unchanged and requires a status format containing tmux's standard status-left and status-right sections. To change the interval, set a positive integer in seconds before loading the plugin:
+The plugin uses one status row: windows on the left and sessions on the right. Existing status-left and status-right widgets (such as a duplicate window title, battery, date, and time) are hidden without changing those options. It preserves tmux's native window list and prepends activity indicators to its existing window formats. The session list uses tmux's native formats, so the highlighted session updates as soon as you switch. The global status refresh interval defaults to two seconds and controls how often session dots are recalculated. The plugin leaves `status-position` unchanged and requires a status format containing tmux's standard status-left and status-right sections. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5

@@ -31,14 +31,17 @@ test("tmux plugin installs its status row without touching the live server", () 
 		tmux(["set-option", "-g", "status-format[0]", "#[align=right] #(tmux-session-activity)old"]);
 		tmux(["run-shell", plugin]);
 		assert.equal(tmux(["show-options", "-gv", "status"]), "on");
-		assert.equal(tmux(["show-options", "-gv", "status-justify"]), "centre");
+		assert.equal(tmux(["show-options", "-gv", "status-justify"]), "left");
 		assert.equal(tmux(["show-options", "-gv", "status-interval"]), "5");
 		const sessionRow = statusRow(0);
 		assert.ok(sessionRow.includes(statusScript));
 		assert.match(sessionRow, /^#\{@tmux-copilot-single-row\}/);
 		assert.match(sessionRow, /#\[fg=#83a598\]#\[bold\]#\{session_name\}/);
 		assert.match(sessionRow, /#\{W:/);
-		assert.ok(sessionRow.indexOf("status-left}") > sessionRow.indexOf("status-right-style"));
+		assert.ok(!sessionRow.includes(":status-left}"));
+		assert.ok(!sessionRow.includes(":status-right}"));
+		assert.equal(tmux(["show-options", "-gv", "status-left"]), "LEFT");
+		assert.equal(tmux(["show-options", "-gv", "status-right"]), "RIGHT");
 		assert.equal(statusRow(1), windowRow);
 		tmux(["run-shell", plugin]);
 		assert.equal(statusRow(0), sessionRow);
@@ -66,9 +69,9 @@ test("tmux plugin installs its status row without touching the live server", () 
 				.replace(/#\[(?:range=session\|\$\d+|norange)\]/g, "").trim();
 		};
 		const renderedRow = tmux(["display-message", "-p", "-t", paneId, "#{E:status-format[0]}"]);
-		assert.ok(renderedRow.indexOf("plugin-test") < renderedRow.indexOf("shell"));
-		assert.ok(renderedRow.indexOf("shell") < renderedRow.indexOf("LEFT"));
-		assert.ok(renderedRow.indexOf("LEFT") < renderedRow.indexOf("RIGHT"));
+		assert.ok(renderedRow.indexOf("shell") < renderedRow.indexOf("plugin-test"));
+		assert.ok(!renderedRow.includes("LEFT"));
+		assert.ok(!renderedRow.includes("RIGHT"));
 		tmux(["set-option", "-p", "-t", paneId, "@copilot_busy_session-1", "1"]);
 		assert.equal(refreshCopilotWindowActivity(env, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=brightmagenta]●#[default] 0 | shell");
@@ -167,8 +170,8 @@ test("clicking session names switches sessions without changing window mouse bin
 		tmux(["new-session", "-d", "-s", "beta space", "-n", "first", "sleep 30"]);
 		tmux(["new-window", "-d", "-t", "beta space:", "-n", "second", "sleep 30"]);
 		tmux(["set-option", "-g", "mouse", "on"]);
-		tmux(["set-option", "-g", "status-left", ""]);
-		tmux(["set-option", "-g", "status-right", ""]);
+		tmux(["set-option", "-g", "status-left", "LEFT"]);
+		tmux(["set-option", "-g", "status-right", "TITLE BATTERY DATE TIME"]);
 		const binding = tmux(["list-keys", "-T", "root", "MouseDown1Status"]);
 		tmux(["run-shell", plugin]);
 		tmux(["run-shell", plugin]);
@@ -177,12 +180,14 @@ test("clicking session names switches sessions without changing window mouse bin
 			"env", "-u", "TMUX", "TERM=xterm-256color", "tmux", "-S", socket, "attach-session", "-t", "alpha"], terminalSocket);
 		const current = () => tmux(["list-clients", "-F", "#{session_name}:#{window_name}"]);
 		await waitFor(current, "alpha:first");
+		const statusLine = () => tmux(["capture-pane", "-p", "-t", "terminal:"], terminalSocket)
+			.split("\n").findLast((line) => line.includes("alpha") && line.includes("beta space"));
 		const click = async (text) => {
 			await setTimeout(600);
 			let column = -1;
 			const deadline = Date.now() + 3000;
 			while (column < 0 && Date.now() < deadline) {
-				const status = tmux(["capture-pane", "-p", "-t", "terminal:"], terminalSocket).split("\n").findLast((line) => line.includes("alpha") && line.includes("beta space"));
+				const status = statusLine();
 				column = status?.indexOf(text) ?? -1;
 				if (column < 0) await setTimeout(25);
 			}
@@ -192,6 +197,9 @@ test("clicking session names switches sessions without changing window mouse bin
 		};
 		await click("beta space");
 		await waitFor(current, "beta space:first");
+		assert.ok(statusLine().startsWith("0:first"));
+		assert.ok(statusLine().indexOf("alpha") > 80);
+		assert.doesNotMatch(statusLine(), /LEFT|TITLE|BATTERY|DATE|TIME/);
 		await click("second");
 		await waitFor(current, "beta space:second");
 		await click("alpha");
