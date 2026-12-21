@@ -54,7 +54,7 @@ set -g @plugin 'leocavalcante/tmux-copilot'
 
 Reload the config and press Prefix, then uppercase `I`, to install it with TPM.
 
-The plugin sets `status 2`, replaces `status-format[1]` (the second row), appends a window activity indicator to tmux's existing window status formats, and sets the global status refresh interval to two seconds. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
+The plugin sets `status 2`, replaces `status-format[1]` (the second row), prepends a window activity indicator to tmux's existing window status formats, and sets the global status refresh interval to two seconds. It leaves `status-position` unchanged. To change the interval, set a positive integer in seconds before loading the plugin:
 
 ```tmux
 set -g @tmux-copilot-status-interval 5
@@ -63,7 +63,7 @@ set -g @tmux-copilot-status-interval 5
 ## Read the status row
 
 - **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
-- **Yellow dot after a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
+- **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
 - **Bold teal name:** The tmux session you're viewing, whether or not it's busy.
 - **Red `?`:** The script couldn't list tmux sessions or couldn't list the panes for that session.

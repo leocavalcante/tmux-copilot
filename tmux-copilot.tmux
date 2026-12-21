@@ -29,18 +29,20 @@ tmux set-option -g status 2
 tmux set-option -g status-interval "$interval"
 tmux set-option -g 'status-format[1]' "#[align=left] #($quoted_script '#{session_id}')"
 
-window_activity_format='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
-append_window_activity_format() {
+window_activity_format='#{?@copilot_window_busy,#[fg=#fabd2f]●#[default] ,}'
+legacy_window_activity_format='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
+prepend_window_activity_format() {
 	option=$1
 	default_format=$2
 	current_format=$(tmux show-option -gqv "$option" || :)
 	current_format=${current_format:-$default_format}
+	current_format=${current_format%"$legacy_window_activity_format"}
 	case $current_format in
 		*@copilot_window_busy*) ;;
-		*) current_format=$current_format$window_activity_format ;;
+		*) current_format=$window_activity_format$current_format ;;
 	esac
 	tmux set-option -g "$option" "$current_format"
 }
 
-append_window_activity_format window-status-format '#I:#W#F'
-append_window_activity_format window-status-current-format '#I:#W#F'
+prepend_window_activity_format window-status-format '#I:#W#F'
+prepend_window_activity_format window-status-current-format '#I:#W#F'
