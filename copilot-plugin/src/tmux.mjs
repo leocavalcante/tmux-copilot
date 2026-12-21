@@ -120,6 +120,10 @@ function refreshCopilotSessionActivity(windowId, execute) {
 	}
 	let activity = "";
 	for (const value of execute("tmux", ["list-windows", "-t", sessionId, "-F", "#{@copilot_window_busy}"]).split("\n")) {
+		if (value.trim() === "ready") {
+			activity = "ready";
+			break;
+		}
 		activity = strongerActivity(activity, value.trim());
 	}
 	const args = activity

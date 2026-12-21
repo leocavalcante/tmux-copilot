@@ -278,8 +278,20 @@ test("ready notifications clear only in visited windows and retain other session
 		const render = () => tmux(["display-message", "-p", "-t", first, "#{E:@tmux-copilot-window-activity}"]);
 		tmux(["set-option", "-g", "@tmux-copilot-animation-frame", "3"]);
 		assert.equal(render(), "#[fg=blue]●#[default]");
+		for (const activity of ["1", "compacting", "waiting"]) {
+			mark(second, activity === "1" ? true : activity);
+			assert.equal(state(second), `${activity}|${activity}|ready`, "unread completion takes priority in the session");
+			tmux(["run-shell", statusScript]);
+			assert.equal(state(second), `${activity}|${activity}|ready`, "reconciliation preserves notification priority");
+		}
 		mark(second, true);
-		assert.equal(state(second), "1|1|1", "working takes priority over another ready window");
+		const frame = () => tmux(["show-options", "-gqv", "@tmux-copilot-animation-frame"]);
+		const initial = frame();
+		const animationDeadline = Date.now() + 2500;
+		while (frame() === initial && Date.now() < animationDeadline) await setTimeout(50);
+		assert.notEqual(frame(), initial, "working window still animates while its session shows ready");
+		assert.equal(tmux(["display-message", "-p", "-t", first, "#{E:@tmux-copilot-session-activity}"]),
+			"#[fg=blue]●#[default]");
 		mark(second, "ready");
 		tmux(["switch-client", "-t", "ready"]);
 		await waitFor(() => state(second), "||ready");
@@ -288,6 +300,13 @@ test("ready notifications clear only in visited windows and retain other session
 		await waitFor(() => state(first), "||");
 		assert.equal(state(second), "||");
 		assert.equal(tmux(["show-options", "-gqv", "@user-hook"]), "preserved");
+		tmux(["switch-client", "-t", "elsewhere"]);
+		mark(first, "ready");
+		mark(second, true);
+		tmux(["select-window", "-t", first]);
+		tmux(["switch-client", "-t", "ready"]);
+		await waitFor(() => state(first), "||1");
+		assert.equal(state(second), "1|1|1", "session resumes working after the last ready window is visited");
 		tmux(["switch-client", "-t", "elsewhere"]);
 		mark(first, "ready");
 		mark(second, "ready");
