@@ -47,11 +47,25 @@ legacy_window_activity_prefixes='#{?@copilot_window_busy,#[fg=#fabd2f]●#[defau
 #{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#fabd2f}]●#[default] ,}
 #{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}'
 legacy_window_activity_suffix='#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}'
+format_window_activity() {
+	format=$1
+	prefix=$(printf '%s\n' "$format" | sed -nE '1s/^((#\[[^]]*\])*)([[:blank:]]+).*/\1\3/p')
+	padding=${prefix##*]}
+	if [ -n "$padding" ]; then
+		# Keep the padding, but put it before the dot when there is activity.
+		style=${prefix%"$padding"}
+		printf '%s' "#{?@copilot_window_busy,$padding,}$window_activity_format$style#{?@copilot_window_busy,,$padding}${format#"$prefix"}"
+	else
+		printf '%s' "$window_activity_format$format"
+	fi
+}
+
 prepend_window_activity_format() {
 	option=$1
 	default_format=$2
 	current_format=$(tmux show-option -gqv "$option" || :)
 	current_format=${current_format:-$default_format}
+	current_format=${current_format#"$window_activity_format"}
 	while IFS= read -r legacy_prefix; do
 		current_format=${current_format#"$legacy_prefix"}
 	done <<EOF
@@ -60,7 +74,7 @@ EOF
 	current_format=${current_format%"$legacy_window_activity_suffix"}
 	case $current_format in
 		*@copilot_window_busy*) ;;
-		*) current_format=$window_activity_format$current_format ;;
+		*) current_format=$(format_window_activity "$current_format") ;;
 	esac
 	tmux set-option -g "$option" "$current_format"
 }

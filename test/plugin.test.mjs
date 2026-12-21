@@ -19,7 +19,7 @@ test("tmux plugin installs its status row without touching the live server", () 
 		tmux(["new-session", "-d", "-s", "plugin-test", "-n", "shell", "sleep 30"]);
 		tmux(["set-option", "-g", "@tmux-copilot-status-interval", "5"]);
 		tmux(["set-option", "-g", "window-status-format", "#I | #W#{?@copilot_window_busy, #[fg=#fabd2f]●#[default],}"]);
-		tmux(["set-option", "-g", "window-status-current-format", "#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}current #W"]);
+		tmux(["set-option", "-g", "window-status-current-format", "#{?@copilot_window_busy,#[fg=#{?#{==:#{@copilot_window_busy},waiting},#fb4934,#{?#{==:#{@copilot_window_busy},compacting},#d3869b,#fabd2f}}]●#[default] ,}#[fg=blue,bold]  #W"]);
 		const statusRow = (index) => tmux(["show-options", "-gv", `status-format[${index}]`]);
 		const windowRow = statusRow(0);
 		tmux(["run-shell", plugin]);
@@ -35,7 +35,7 @@ test("tmux plugin installs its status row without touching the live server", () 
 		const windowId = tmux(["display-message", "-p", "-t", paneId, "#{window_id}"]);
 		const env = { TMUX: socket, TMUX_PANE: paneId };
 		const execute = (_command, args) => tmux(args);
-		const renderWindowStatus = (option) => tmux(["display-message", "-p", "-t", windowId, `#{E:${option}}`]);
+		const renderWindowStatus = (option) => tmux(["display-message", "-p", "-t", windowId, `|#{E:${option}}|`]).slice(1, -1);
 		const tmuxPid = tmux(["display-message", "-p", "#{pid}"]);
 		const renderSessionStatus = () => {
 			assert.equal(execFileSync(resolve("scripts/tmux-session-activity"), [], {
@@ -48,14 +48,14 @@ test("tmux plugin installs its status row without touching the live server", () 
 		tmux(["set-option", "-p", "-t", paneId, "@copilot_busy_session-1", "1"]);
 		assert.equal(refreshCopilotWindowActivity(env, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#b58900]●#[default] 0 | shell");
-		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=#b58900]●#[default] current shell");
+		assert.equal(renderWindowStatus("window-status-current-format"), "  #[fg=#b58900]●#[default] #[fg=blue,bold]shell");
 		assert.match(renderSessionStatus(), /^#\[fg=#b58900\]●/);
 		const otherPane = tmux(["split-window", "-d", "-P", "-F", "#{pane_id}", "sleep 30"]);
 		const otherEnv = { ...env, TMUX_PANE: otherPane };
 		setCopilotActivity("session-2", "waiting", otherEnv, execute);
 		assert.equal(refreshCopilotWindowActivity(otherEnv, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#dc322f]●#[default] 0 | shell");
-		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=#dc322f]●#[default] current shell");
+		assert.equal(renderWindowStatus("window-status-current-format"), "  #[fg=#dc322f]●#[default] #[fg=blue,bold]shell");
 		assert.match(renderSessionStatus(), /^#\[fg=#dc322f\]●/);
 		setCopilotActivity("session-1", "compacting", env, execute);
 		assert.equal(refreshCopilotWindowActivity(env, execute), true);
@@ -64,16 +64,16 @@ test("tmux plugin installs its status row without touching the live server", () 
 		setCopilotActivity("session-2", true, otherEnv, execute);
 		assert.equal(refreshCopilotWindowActivity(otherEnv, execute), true);
 		assert.equal(renderWindowStatus("window-status-format"), "#[fg=#6c71c4]●#[default] 0 | shell");
-		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=#6c71c4]●#[default] current shell");
+		assert.equal(renderWindowStatus("window-status-current-format"), "  #[fg=#6c71c4]●#[default] #[fg=blue,bold]shell");
 		assert.match(renderSessionStatus(), /^#\[fg=#6c71c4\]●/);
 		tmux(["set-option", "-p", "-u", "-t", paneId, "@copilot_busy_session-1"]);
 		assert.equal(refreshCopilotWindowActivity(otherEnv, execute), true);
-		assert.match(renderWindowStatus("window-status-current-format"), /^#\[fg=#b58900\]●/);
+		assert.match(renderWindowStatus("window-status-current-format"), /^  #\[fg=#b58900\]●/);
 		assert.match(renderSessionStatus(), /^#\[fg=#b58900\]●/);
 		setCopilotActivity("session-2", false, otherEnv, execute);
 		assert.equal(refreshCopilotWindowActivity(env, execute), false);
 		assert.equal(renderWindowStatus("window-status-format"), "0 | shell");
-		assert.equal(renderWindowStatus("window-status-current-format"), "current shell");
+		assert.equal(renderWindowStatus("window-status-current-format"), "#[fg=blue,bold]  shell");
 		assert.equal(renderSessionStatus(), "plugin-test");
 		tmux(["new-session", "-d", "-s", "other", "sleep 30"]);
 		assert.equal(renderSessionStatus(), "other  plugin-test");
