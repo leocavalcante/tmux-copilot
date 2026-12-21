@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { joinSession } from "@microsoft/copilot-sdk/extension";
+import { checkPendingAskpass } from "../../../src/askpass.mjs";
 import {
 	clearCopilotActivityOptions,
 	clearCopilotSessionPane,
@@ -34,6 +35,9 @@ const userRequestEvents = [
 ];
 let turnActive = false;
 let compacting = false;
+let askpassPending = false;
+let askpassTimer;
+const askpassPollInterval = 1000;
 
 function failure(message) {
 	return { textResultForLlm: message, resultType: "failure" };
@@ -100,7 +104,7 @@ async function updateActivity(sessionId, activity) {
 }
 
 function currentActivity() {
-	if (pendingRequests.size) {
+	if (pendingRequests.size || askpassPending) {
 		return "waiting";
 	}
 	if (compacting) {
@@ -113,8 +117,30 @@ async function refreshActivity(sessionId) {
 	await updateActivity(sessionId, currentActivity());
 }
 
+async function pollAskpass(sessionId) {
+	const pending = await checkPendingAskpass();
+	if (askpassTimer && pending !== askpassPending) {
+		askpassPending = pending;
+		await refreshActivity(sessionId);
+	}
+}
+
+function startAskpassPolling(sessionId) {
+	if (!askpassTimer) {
+		askpassTimer = setInterval(() => void pollAskpass(sessionId), askpassPollInterval);
+		askpassTimer.unref();
+	}
+}
+
+function stopAskpassPolling() {
+	clearInterval(askpassTimer);
+	askpassTimer = undefined;
+	askpassPending = false;
+}
+
 async function resetActivity(sessionId) {
 	pendingRequests.clear();
+	stopAskpassPolling();
 	turnActive = false;
 	await refreshActivity(sessionId);
 }
@@ -150,6 +176,7 @@ session = await joinSession({
 			},
 			onUserPromptSubmitted: async (input) => {
 				turnActive = true;
+				startAskpassPolling(input.sessionId);
 				await refreshActivity(input.sessionId);
 				return undefined;
 			},

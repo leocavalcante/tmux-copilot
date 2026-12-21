@@ -64,12 +64,12 @@ set -g @tmux-copilot-status-interval 5
 
 - **Yellow dot before a session name:** At least one pane in that tmux session is marked as running a foreground Copilot turn.
 - **Yellow dot before a window name:** At least one pane in that tmux window is marked as running a foreground Copilot turn.
-- **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
+- **Red dot:** Copilot is waiting for you: an `ask_user` question, a permission prompt, an information request, a plan approval, a `sudo`/`ssh`/`git` password prompt, or another prompt that blocks the session. It takes priority over all other dots in the same window or session.
 - **Violet dot:** Copilot is compacting the conversation history. It takes priority over yellow.
 - **No dot:** No pane reports a busy marker. Copilot may be idle, running without the extension, or finished with a foreground turn while a background process continues.
 - **Bold blue name:** The tmux session you're viewing, whether or not it's busy.
 
-The status rows can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The rows don't track terminal output, shell jobs, or every process in a window.
+The status rows can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker turns yellow when a prompt is submitted or the last open prompt is resolved, violet while compaction runs, red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn), and clears when the agent stops, goes idle, or exits normally. Startup also clears stale markers on the current pane. The rows don't track terminal output, shell jobs, or every process in a window.
 
 ## License
 
