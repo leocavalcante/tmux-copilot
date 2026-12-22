@@ -1,0 +1,48 @@
+#!/bin/sh
+# Decorates SessionX's fzf input, including reload(...) results, then runs the
+# real fzf or fzf-tmux with the caller's original PATH.
+set -eu
+
+name=$1
+shift
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+decorator=$script_dir/sessionx-decorate
+PATH=${TMUX_COPILOT_SESSIONX_PATH:-$PATH}
+export PATH
+
+# fzf-tmux starts fzf again; only the outermost call decorates.
+if [ -n "${TMUX_COPILOT_SESSIONX_DECORATED-}" ]; then
+	exec "$name" "$@"
+fi
+TMUX_COPILOT_SESSIONX_DECORATED=1
+export TMUX_COPILOT_SESSIONX_DECORATED
+
+pipe=" | '$(printf '%s' "$decorator" | sed "s/'/'\\\\''/g")'"
+# Pipe each paren-free reload(...) command through the decorator. Arguments
+# may contain newlines (SessionX's ctrl-b list), so rewrite them as a whole.
+rewrite_reloads() {
+	TMUX_COPILOT_ARG=$1 TMUX_COPILOT_PIPE=$pipe awk 'BEGIN {
+		rest = ENVIRON["TMUX_COPILOT_ARG"]
+		out = ""
+		while ((start = index(rest, "reload(")) > 0) {
+			out = out substr(rest, 1, start + 6)
+			rest = substr(rest, start + 7)
+			end = index(rest, ")")
+			open = index(rest, "(")
+			if (end > 0 && (open == 0 || open > end)) {
+				out = out substr(rest, 1, end - 1) ENVIRON["TMUX_COPILOT_PIPE"]
+				rest = substr(rest, end)
+			}
+		}
+		printf "%s", out rest
+	}'
+}
+for arg do
+	shift
+	case $arg in
+		*'reload('*) arg=$(rewrite_reloads "$arg") ;;
+	esac
+	set -- "$@" "$arg"
+done
+
+"$decorator" | "$name" "$@"

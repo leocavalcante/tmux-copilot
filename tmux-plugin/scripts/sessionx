@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs tmux-sessionx with Copilot activity dots after each session name.
+# Usage: sessionx [/path/to/tmux-sessionx/scripts/sessionx.sh]
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+sessionx_script=${1-}
+if [ -z "$sessionx_script" ]; then
+	for plugins in "${TMUX_PLUGIN_MANAGER_PATH-}" "$HOME/.tmux/plugins" "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/plugins"; do
+		[ -n "$plugins" ] || continue
+		candidate=${plugins%/}/tmux-sessionx/scripts/sessionx.sh
+		if [ -x "$candidate" ]; then
+			sessionx_script=$candidate
+			break
+		fi
+	done
+fi
+if [ -z "$sessionx_script" ] || [ ! -x "$sessionx_script" ]; then
+	message="tmux-copilot: tmux-sessionx not found${sessionx_script:+ at $sessionx_script}"
+	tmux display-message "$message" 2>/dev/null || printf '%s\n' "$message" >&2
+	exit 1
+fi
+
+TMUX_COPILOT_SESSIONX_PATH=$PATH
+PATH=$script_dir/sessionx-shims:$PATH
+export TMUX_COPILOT_SESSIONX_PATH PATH
+exec "$sessionx_script"

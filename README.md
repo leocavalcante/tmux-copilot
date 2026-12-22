@@ -76,6 +76,19 @@ Working and compacting use Copilot CLI's six-frame pulse (`● ◉ ◎ ○ ◎ �
 
 The status bar can run without the extension, but only sessions loading the extension write Copilot activity markers. The marker shows working when a prompt is submitted or the last open prompt is resolved, compacting while compaction runs, and red while a password prompt from `sudo -A`, `ssh`, or `git` is open (checked every second during a turn). When the turn ends, an unseen window becomes ready; a window already displayed by any tmux client clears immediately. Keyboard navigation, mouse clicks, switching sessions, and attaching a client acknowledge the window you enter. Starting another turn replaces its ready marker. Normal exit and startup clear the current pane's markers. The bar doesn't track terminal output, shell jobs, or every process in a window.
 
+## Show activity dots in SessionX
+
+[tmux-sessionx](https://github.com/omerxx/tmux-sessionx) has no hook for formatting its session list, so tmux-copilot ships a launcher that runs SessionX with the same session dots as the status bar, after each name (for example, `api  ●`). SessionX ignores text after two spaces when switching, previewing, renaming, or killing a session, so its keys keep working. Rebind the SessionX key to the launcher **after** TPM's initialization line in `~/.tmux.conf`, because SessionX binds its key when TPM loads it:
+
+```tmux
+run '~/.tmux/plugins/tpm/tpm'
+bind-key s run-shell '~/.tmux/plugins/tmux-copilot/tmux-plugin/scripts/sessionx'
+```
+
+Use the key from `@sessionx-bind` (default `O`), add `-n` to `bind-key` if you set `@sessionx-prefix off`, and adjust the script path if you installed tmux-copilot without TPM. The launcher finds SessionX in `$TMUX_PLUGIN_MANAGER_PATH`, `~/.tmux/plugins`, or `~/.config/tmux/plugins`; pass the path to its `scripts/sessionx.sh` as an argument if it lives elsewhere. The tmux-copilot plugin must be loaded for the dots to appear.
+
+Dots are rendered from `@tmux-copilot-session-activity`, so they use the same colors (including any theme overrides) as the status bar. They're a snapshot taken when the list loads or reloads (after killing or renaming a session, or going back to the session list); working and compacting dots don't animate. SessionX's git-branch mode replaces the list as branches resolve, and those updates don't include dots. The launcher only changes `PATH` for the SessionX process: shims for `fzf` and `fzf-tmux` decorate the list and SessionX's reload commands, then run the real programs.
+
 ## License
 
 Released under the [MIT License](LICENSE). Review the extension code and permission prompts before enabling it.
