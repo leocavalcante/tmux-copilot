@@ -52,6 +52,8 @@ Ask Copilot to list sessions, start a task in a new tmux window, or resume a sav
 
 New and resumed windows open in the background without switching away from your current pane. Use tmux's window chooser (Prefix, then `w` by default) to switch to one and respond to any prompts.
 
+Renaming a Copilot session (for example, with `/rename`) also renames the tmux window containing it. Spaces and punctuation are preserved. This is one-way: renaming a tmux window does not rename the Copilot session. If multiple Copilot sessions share a window, the latest session title change sets its name.
+
 The start tool asks the new session to report progress, completion, blockers, and requests for input back to the parent. Those reports require Copilot CLI peer messaging to be enabled in both sessions (`/settings sessionManagementTools.enabled on`); the extension supplies the instructions, not the messaging transport. After reporting completion, a child waits idle for its parent to close it with `copilot_tmux_close_session`. Enable and approve the extension in each session where you want activity tracked; starting or resuming a session doesn't bypass trust or launch prompts.
 
 ## Read the tmux status bar
