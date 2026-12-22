@@ -380,24 +380,6 @@ session = await joinSession({
 	},
 });
 
-session.on("session.title_changed", async ({ agentId, data }) => {
-	if (agentId || typeof data.title !== "string" || !data.title.trim()
-		|| !process.env.TMUX || !/^%\d+$/.test(process.env.TMUX_PANE ?? "")) {
-		return;
-	}
-	try {
-		const windowId = runTmux(tmuxCommand, [
-			"display-message", "-p", "-t", process.env.TMUX_PANE, "#{window_id}",
-		]);
-		if (!/^@\d+$/.test(windowId)) {
-			throw new Error("Could not determine the current tmux window.");
-		}
-		runTmux(tmuxCommand, ["rename-window", "-t", windowId, "--", data.title]);
-	} catch (error) {
-		await reportTmuxWarning(`could not rename the tmux window: ${error.message}`);
-	}
-});
-
 session.on("tool.execution_start", async ({ data }) => {
 	if (data.toolName === "ask_user") {
 		pendingRequests.add(`tool:${data.toolCallId}`);

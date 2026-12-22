@@ -20,7 +20,7 @@ test("foreground activity survives subagent events and completes across extensio
 		rmdirSync(directory);
 	});
 
-	const pane = tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "sleep 30");
+	const pane = tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-n", "original", "sleep 30");
 	const pid = tmux("display-message", "-p", "#{pid}");
 	const env = { TMUX: `${socket},${pid},0`, TMUX_PANE: pane, TMUX_COMMAND: "tmux" };
 	const savedEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
@@ -58,29 +58,9 @@ test("foreground activity survives subagent events and completes across extensio
 		"#{@copilot_busy_foreground}|#{@copilot_window_busy}|#{@copilot_session_busy}");
 
 	await handlers.onSessionStart(root);
-	await t.test("session title changes rename only the containing window", async (t) => {
-		const windowName = (target) => tmux("display-message", "-p", "-t", target, "#{window_name}");
-		const other = tmux("new-window", "-P", "-F", "#{pane_id}", "-n", "unrelated", "sleep 30");
-		t.after(() => tmux("kill-window", "-t", other));
-		const rename = listeners.get("session.title_changed");
-		assert.equal(typeof rename, "function");
-		const title = "-API / user's $(echo literal); \u65e5\u672c\u8a9e";
-		await rename({ data: { title } });
-		assert.equal(windowName(pane), title);
-		assert.equal(windowName(other), "unrelated");
-		assert.equal(tmux("show-options", "-wv", "-t", pane, "automatic-rename"), "off");
-
-		await rename({ agentId: "explore-agent", data: { title: "Subagent title" } });
-		await rename({ data: { title: "" } });
-		assert.equal(windowName(pane), title);
-
-		delete process.env.TMUX;
-		try {
-			await rename({ data: { title: "Outside tmux" } });
-			assert.equal(windowName(pane), title);
-		} finally {
-			process.env.TMUX = env.TMUX;
-		}
+	await t.test("renaming a Copilot session leaves the tmux window name unchanged", async () => {
+		await listeners.get("session.title_changed")?.({ data: { title: "New Copilot title" } });
+		assert.equal(tmux("display-message", "-p", "-t", pane, "#{window_name}"), "original");
 	});
 	await handlers.onUserPromptSubmitted(root);
 	assert.equal(state(), "1|1|1");
