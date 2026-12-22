@@ -176,6 +176,8 @@ test("clicking session names switches sessions without changing window mouse bin
 		tmux(["run-shell", plugin]);
 		tmux(["run-shell", plugin]);
 		assert.equal(tmux(["list-keys", "-T", "root", "MouseDown1Status"]), binding);
+		const statusFormat = tmux(["show-options", "-gv", "status-format[0]"]);
+		tmux(["set-option", "-g", "status-format[0]", statusFormat.replace("#(", "#(printf 'tmux-session-activity not ready\\n'; sleep 3; ")]);
 		tmux(["new-session", "-d", "-s", "terminal", "-x", "160", "-y", "30",
 			"env", "-u", "TMUX", "TERM=xterm-256color", "tmux", "-S", socket, "attach-session", "-t", "alpha"], terminalSocket);
 		const current = () => tmux(["list-clients", "-F", "#{session_name}:#{window_name}"]);
@@ -197,6 +199,13 @@ test("clicking session names switches sessions without changing window mouse bin
 		};
 		await click("beta space");
 		await waitFor(current, "beta space:first");
+		assert.doesNotMatch(statusLine(), /tmux-session-activity|not ready/);
+		tmux(["set-option", "-g", "status-format[0]", statusFormat]);
+		const periodicPane = tmux(["display-message", "-p", "-t", "alpha:", "#{pane_id}"]);
+		tmux(["set-option", "-p", "-t", periodicPane, "@copilot_busy_periodic", "waiting"]);
+		await waitFor(() => tmux(["show-options", "-wqv", "-t", "alpha:", "@copilot_window_busy"]), "waiting");
+		tmux(["set-option", "-p", "-u", "-t", periodicPane, "@copilot_busy_periodic"]);
+		await waitFor(() => tmux(["show-options", "-wqv", "-t", "alpha:", "@copilot_window_busy"]), "");
 		assert.ok(statusLine().startsWith("0:first"));
 		assert.ok(statusLine().indexOf("alpha") > 80);
 		assert.doesNotMatch(statusLine(), /LEFT|TITLE|BATTERY|DATE|TIME/);

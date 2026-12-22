@@ -58,7 +58,7 @@ case $base_status_format in
 		exit 1
 		;;
 esac
-session_content="#[norange] #($quoted_script)$session_list "
+session_content="#[norange] #{?#($quoted_script),,}$session_list "
 before_left=${base_status_format%%"$left_content"*}
 after_left=${base_status_format#*"$left_content"}
 before_right=${after_left%%"$right_content"*}
