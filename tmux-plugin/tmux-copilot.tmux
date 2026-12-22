@@ -25,9 +25,12 @@ shell_quote() {
 }
 
 quoted_script=$(shell_quote "$status_script")
-for hook in session-window-changed client-session-changed client-attached; do
-	tmux set-hook -g "$hook[19761]" "run-shell -b \"$quoted_script --ack-window #{window_id}\""
+visit_window="run-shell -b \"$quoted_script --visit-window #{window_id}\""
+for hook in client-session-changed client-attached; do
+	tmux set-hook -g "$hook[19761]" "$visit_window"
 done
+# A window change alone is not a visit in a detached session.
+tmux set-hook -g 'session-window-changed[19761]' "if-shell -F '#{session_attached}' { $visit_window }"
 tmux set-option -g @tmux-copilot-animation-script "$plugin_dir/scripts/animate.tmux"
 tmux set-option -ogq @tmux-copilot-animation-frame 0
 tmux set-option -g @tmux-copilot-pulse '#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},0},●,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},1},◉,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},2},◎,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},3},○,#{?#{==:#{e|m:#{@tmux-copilot-animation-frame},6},4},◎,◉}}}}}'

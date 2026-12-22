@@ -1,16 +1,23 @@
 #!/bin/sh
 # Publishes each session's strongest Copilot activity as @copilot_session_busy.
 # The status line renders the session list natively, so this job prints nothing.
-ack_window=
-if [ "${1-}" = "--ack-window" ]; then
+if [ "${1-}" = "--visit-window" ] || [ "${1-}" = "--ack-window" ]; then
 	case ${2-} in
 		@*[!0-9]*|@|'') exit 1 ;;
-		@*) ack_window=$2 ;;
+		@*) ;;
 		*) exit 1 ;;
 	esac
-	if ! tmux list-clients -F '#{window_id}' | grep -Fxq "$ack_window"; then
+	# Older loaded hooks rely on this check until the plugin is reloaded.
+	if [ "$1" = "--ack-window" ] && ! tmux list-clients -F '#{window_id}' | grep -Fxq "$2"; then
 		exit 0
 	fi
+	panes=$(tmux list-panes -t "$2" -F '#{pane_id}') || exit 0
+	for pane in $panes; do
+		options=$(tmux show-options -pq -t "$pane")
+		for option in $(printf '%s\n' "$options" | sed -nE 's/^(@copilot_busy_[A-Za-z0-9_-]+) ready$/\1/p'); do
+			tmux if-shell -F -t "$pane" "#{==:#{${option}},ready}" "set-option -pu -t $pane $option"
+		done
+	done
 fi
 
 publish() {
@@ -30,12 +37,6 @@ while IFS='	' read -r window_id current; do
 	panes=$(tmux list-panes -t "$window_id" -F '#{pane_id}') || continue
 	for pane in $panes; do
 		options=$(tmux show-options -pq -t "$pane")
-		if [ "$window_id" = "$ack_window" ]; then
-			for option in $(printf '%s\n' "$options" | sed -nE 's/^(@copilot_busy_[A-Za-z0-9_-]+) ready$/\1/p'); do
-				tmux set-option -p -u -t "$pane" "$option"
-			done
-			options=$(tmux show-options -pq -t "$pane")
-		fi
 		values="$values
 $(printf '%s\n' "$options" | sed -nE 's/^@copilot_busy_[A-Za-z0-9_-]+ (waiting|compacting|1|ready)$/\1/p')"
 	done

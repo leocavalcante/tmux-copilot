@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
 import test from "node:test";
-import { refreshCopilotWindowActivity, setCopilotActivity } from "../../copilot-plugin/src/tmux.mjs";
+import { refreshCopilotWindowActivity, setCopilotActivity, shellQuote } from "../../copilot-plugin/src/tmux.mjs";
 
 test("tmux plugin installs its status row without touching the live server", () => {
 	const directory = mkdtempSync(join(tmpdir(), "tmux-copilot-test-"));
@@ -250,14 +250,18 @@ test("ready notifications clear only in visited windows and retain other session
 	}).trim();
 	let client;
 	const waitFor = async (read, expected) => {
-		const deadline = Date.now() + 3000;
-		while (read() !== expected && Date.now() < deadline) await setTimeout(25);
-		assert.equal(read(), expected);
+		const start = Date.now();
+		let actual = read();
+		while (actual !== expected && Date.now() - start < 10000) {
+			await setTimeout(25);
+			actual = read();
+		}
+		assert.equal(actual, expected, `tmux state did not converge after ${Date.now() - start}ms`);
 	};
 	try {
-		const first = tmux(["new-session", "-d", "-s", "ready", "-P", "-F", "#{pane_id}", "sleep 30"]);
-		const second = tmux(["new-window", "-d", "-t", "ready:", "-P", "-F", "#{pane_id}", "sleep 30"]);
-		const elsewhere = tmux(["new-session", "-d", "-s", "elsewhere", "-P", "-F", "#{pane_id}", "sleep 30"]);
+		const first = tmux(["new-session", "-d", "-s", "ready", "-P", "-F", "#{pane_id}", "sleep 300"]);
+		const second = tmux(["new-window", "-d", "-t", "ready:", "-P", "-F", "#{pane_id}", "sleep 300"]);
+		const elsewhere = tmux(["new-session", "-d", "-s", "elsewhere", "-P", "-F", "#{pane_id}", "sleep 300"]);
 		tmux(["set-hook", "-g", "session-window-changed[0]", "set-option -g @user-hook preserved"]);
 		tmux(["run-shell", plugin]);
 		tmux(["run-shell", plugin]);
@@ -273,15 +277,27 @@ test("ready notifications clear only in visited windows and retain other session
 		mark(second, "ready");
 		assert.equal(state(first), "ready|ready|ready");
 		assert.equal(state(second), "ready|ready|ready");
+		const secondWindow = tmux(["display-message", "-p", "-t", second, "#{window_id}"]);
 		tmux(["select-window", "-t", second]);
+		tmux(["run-shell", `${shellQuote(statusScript)} --ack-window ${secondWindow}`]);
 		await setTimeout(100);
 		assert.equal(state(second), "ready|ready|ready", "selecting in a detached session is not a visit");
+		mark(elsewhere, "ready");
 		client = spawn("tmux", ["-S", socket, "-C", "attach-session", "-t", "elsewhere"], {
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		client.stdout.resume();
 		client.stderr.resume();
 		await waitFor(() => tmux(["list-clients", "-F", "#{session_name}"]), "elsewhere");
+		await waitFor(() => state(elsewhere), "||");
+		const retained = tmux(["split-window", "-d", "-t", second, "-P", "-F", "#{pane_id}", "sleep 300"]);
+		mark(retained, "waiting");
+		tmux(["switch-client", "-t", "ready", ";", "switch-client", "-t", "elsewhere"]);
+		assert.equal(tmux(["list-clients", "-F", "#{session_name}"]), "elsewhere");
+		await waitFor(() => state(second), "|waiting|ready");
+		assert.equal(state(retained), "waiting|waiting|ready", "a visit only clears ready markers");
+		assert.equal(state(first), "ready|ready|ready", "another window in the visited session stays unread");
+		tmux(["kill-pane", "-t", retained]);
 		mark(elsewhere, "ready");
 		assert.equal(state(elsewhere), "||", "completion in a visible window is already read");
 		const render = () => tmux(["display-message", "-p", "-t", first, "#{E:@tmux-copilot-window-activity}"]);
